@@ -44,7 +44,7 @@ const std::initializer_list<Range> RANGES[15] = {
   {{0, true, 1, 10}, {4, false, .1f, 3}},                                                     // Pixel Avalanche
   {}, {{0, true, 1, 16}, {4, true, 1, 8}, {8, false, .1f, 3}},                                // Bayer Flow
   {}, {{0, true, 8, 300}, {4, false, 1, 20}, {8, false, 0, 1}},                               // Snake
-  {{0, true, 2, 20}, {4, true, 1, 4}, {8, false, .1f, 4}, {12, false, .2f, 2}, {16, false, 0, .5f}},  // Squares
+  {{0, true, 2, 20}, {4, true, 1, 4}, {8, false, .1f, 4}, {12, false, .2f, 2}, {16, false, 0, .5f}},  // Square Tunnel
   {}, {{0, false, .05f, 6}, {4, false, .5f, 4}, {8, false, .1f, 1}, {12, false, 14, 31}},    // Flow Sphere
 };
 void setControl(const Range& r, float value) {

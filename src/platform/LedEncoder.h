@@ -7,8 +7,6 @@
 // fades as linear gains, and dithers to 8 bits.
 class LedEncoder {
  public:
-  void begin() { setBalance(100, 100, 100); }
-
   // Each channel's share of full output, in percent.
   void setBalance(uint8_t red, uint8_t green, uint8_t blue) {
     for (int i = 0; i < 32; i++) {

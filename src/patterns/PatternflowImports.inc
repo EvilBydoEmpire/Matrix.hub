@@ -10,7 +10,7 @@ constexpr int KELP_CAP = 4096;
 #endif
 struct ImportedWorkspace {
   union {
-    float field[3][GEOMETRY_PIXELS];
+    float field[3][MAX_PIXELS];
     struct { float x[KELP_CAP],y[KELP_CAP],angle[KELP_CAP]; } kelp;
   };
 };
@@ -63,7 +63,7 @@ void renderImportedPattern(uint8_t index,uint16_t W,uint16_t H,float dt,
   switch(index){
     case 1:{ // Vega444_C @WollyMeister: its opaque top layer, a lens over a grid of rings.
       float grid=roundf(mapControl(p[0],4,max(5.f,min(16.f,min(W,H)*.25f)))),bulge=mapControl(p[1],0,1.4f),depth=mapControl(p[2],0,1.5f);
-      importedPhase+=dt*.45f*min(1.f,depth);const float phase=importedPhase+unit(p[3])*PI*2;
+      importedPhase+=dt*.45f*min(1.f,depth);const float phase=importedPhase;
       const float cell=1.84f/grid,invCell=1.f/cell;
       static float asinTable[257];static bool asinReady=false;
       if(!asinReady){for(int i=0;i<=256;i++)asinTable[i]=asinf(i/256.f)*(2.f/PI);asinReady=true;}
@@ -169,7 +169,7 @@ void renderImportedPattern(uint8_t index,uint16_t W,uint16_t H,float dt,
       }
       for(int y=0;y<H;y++)for(int x=0;x<W;x++){float a=acc[y*W+x];value(x,y,a>.1f?(a-.1f)*1.6f*fastReciprocal(1+a):0);}break;
     }
-    case 8:{ // Squircle Spacetime Warp @martinnlopez: antialiased cells under a slowly drifting lens.
+    case 8:{ // Squircle Warp @martinnlopez: antialiased cells under a slowly drifting lens.
       float morph=unit(p[0]),warp=unit(p[1]),freq=unit(p[2]),phase=unit(p[3]),tt=t*.35f;
       const int tiers[6]={2,3,4,5,6,8};int rows=tiers[min(5,(int)(freq*5.999f))],cols=max(1,(int)roundf(rows*W/(float)H));
       float cw=W/(float)cols,ch=H/(float)rows,lx=W*.5f+fastCos(tt*.65f)*W*.22f,ly=H*.5f+fastSin(tt*.5f)*H*.22f,rad=H*.55f;
@@ -193,7 +193,7 @@ void renderImportedPattern(uint8_t index,uint16_t W,uint16_t H,float dt,
       const float mx=(W-1)*.5f,my=(H-1)*.5f;float ax=mx-W*.2f+fastSin(tt*.7f)*W*.2f,ay=my+fastCos(tt*.5f)*H*.2f,bx=mx+W*.2f-fastSin(tt*.6f)*W*.2f,by=my-fastCos(tt*.8f)*H*.2f;
       for(int y=0;y<H;y++)for(int x=0;x<W;x++){float a=fastSin(fastHypot(x-ax,y-ay)*.12f/S-tt*4),b=fastSin(fastHypot(x-bx,y-by)*freq/S+tt*3),energy=(a+b)*.5f,diff=fabsf(a-b);
         // Crests run from the palette's body to its highlight, troughs dimmer from highlight to accent.
-        if(diff<edge){float v=(1-diff/edge)*255;rgb(x,y,v,v,v);}else hue(x,y,unit(p[0])+.25f+energy*.25f+(energy<0?.5f:0),constrain((energy+1)*.5f,.1f,1.f)*(energy<0?.6f:1));}break;
+        if(diff<edge){float v=(1-diff/edge)*255;rgb(x,y,v,v,v);}else hue(x,y,.25f+energy*.25f+(energy<0?.5f:0),constrain((energy+1)*.5f,.1f,1.f)*(energy<0?.6f:1));}break;
     }
     case 14:{ // Collatz Kelp @engmung: the merged Collatz tree grows by depth and sways in a current.
       int seedMax=1600;while(seedMax>300&&COLLATZ_UPTO[seedMax]>KELP_CAP)seedMax--;
@@ -215,17 +215,17 @@ void renderImportedPattern(uint8_t index,uint16_t W,uint16_t H,float dt,
     case 16:{ // Bioluminescent Topo Vortex @martinnlopez: dashed contour strands around two centres.
       // Fewer rings fit smaller panels. Below 64 pixels rings keep three pixels
       // between them and their dashes close up, so each still reads as a strand.
-      const int rings=scaledCount(p[0],8,24,3,S);float twist=mapControl(p[2],0,5),bias=unit(p[3]);
+      const int rings=scaledCount(p[0],8,24,3,S);float twist=mapControl(p[2],0,5);
       importedPhase+=dt*mapControl(p[1],.1f,4);const float tt=importedPhase;
       const float center[2][2]={{.62f,.28f},{.22f,.72f}};
       const float pitch=max(S,.84f);
       for(int c=0;c<2;c++)for(int k=rings;k>=0;k--){
         // A ring's radius at 64 pixels sets its motion at any size.
-        const float ring=k*3.6f,base=ring*pitch,norm=k/(float)rings,pos=clamp01(norm+(bias-.5f)*.6f);
+        const float ring=k*3.6f,base=ring*pitch,norm=k/(float)rings;
         int dots=max(6,(int)(2*PI*base/max(1.2f,S*(3.6f+norm*2.8f))));
         for(int j=0;j<dots;j++){float a=j*2*PI/dots,swirl=a+twist*8/(ring+8)+tt*.35f*(c? -1:1),r=base+fastSin(ring*.14f-tt*1.6f+a*2+c*47.13f)*base*.16f+fastCos(a*3+tt*.8f)*1.8f*S;
           float px=W*center[c][0]+fastCos(swirl)*r+fastSin(ring*.08f+tt*.6f)*3.2f*S,py=H*center[c][1]+fastSin(swirl)*r*.92f+fastCos(a*2-tt*.5f)*3.2f*S;
-          int x=floorf(px),y=floorf(py);if(x>=0&&y>=0&&x<W&&y<H)hue(x,y,pos*.749f,1);}
+          int x=floorf(px),y=floorf(py);if(x>=0&&y>=0&&x<W&&y<H)hue(x,y,norm*.749f,1);}
       }break;
     }
   }

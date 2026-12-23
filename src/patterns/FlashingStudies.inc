@@ -2,15 +2,13 @@
 // make them safe for photosensitive viewers; cycling and boot skip them.
 namespace {
 float flashClock=0,flashPhase=0;
-int flashIndex=-1;
-void resetFlashingStudies(){flashClock=flashPhase=0;flashIndex=-1;}
+void resetFlashingStudies(){flashClock=flashPhase=0;}
 inline float flashPulse(float phase,float duty){
  float d=fabsf(fract(phase)-.5f)*2.f/duty;
  float a=clamp01(1.f-d);return a*a*(3.f-2.f*a);
 }
 void renderFlashingStudy(int index,int W,int H,float dt,const uint8_t p[4],
  const uint16_t* pal,PatternflowPixelWriter write,void* context){
- if(flashIndex!=index){resetFlashingStudies();flashIndex=index;}
  flashClock+=dt;
  const float t=flashClock,rate=mapControl(p[0],.25f,8.f);
  // Integrate frequency: t*rate would jump in phase whenever the rate changes.

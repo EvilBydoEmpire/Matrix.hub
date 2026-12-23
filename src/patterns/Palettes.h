@@ -63,6 +63,27 @@ constexpr uint8_t Order[] = {4, 21, 1, 0, 3, 8, 2, 22, 6, 23, 24, 25, 26, 27, 28
 
 inline bool offered(int id) { return id >= 0 && id < Count && Names[id] != nullptr; }
 
+// Original colours of the native engines; repeated stops make one- and two-colour
+// patterns.
+constexpr uint32_t NativeOriginals[16][4] = {
+  {0xB8D7EB, 0xE9E5D8, 0xB8D7EB, 0xE9E5D8}, // Starfield: cool stars / ivory
+  {0x131326, 0x7376C8, 0xE2DECA, 0x7376C8}, // Checkerboard: ink / periwinkle / ivory
+  {}, // Retired 2
+  {0x214878, 0x69C9D2, 0xDBE5D6, 0x69C9D2}, // Moire: blue / silver
+  {}, // Retired 4
+  {0xB46B39, 0xF2DCA6, 0xB46B39, 0xF2DCA6}, // Shockwave: amber / parchment
+  {0x154352, 0x68CCC2, 0xDFE7D3, 0x68CCC2}, // Corridors: petrol / mint
+  {0xE9E5D8, 0xE9E5D8, 0xE9E5D8, 0xE9E5D8}, // Avalanche: ivory, black from geometry
+  {}, // Retired 8
+  {0x1D5260, 0x73C8B6, 0xECD9AF, 0x73C8B6}, // Bayer Flow: jade / cream
+  {}, // Retired 10
+  {0x32E34E, 0x32E34E, 0x32E34E, 0x32E34E}, // Snake: green, apple remains red
+  {0x588AB5, 0xBCCDCF, 0xDB9D72, 0xBCCDCF}, // Square Tunnel: steel / copper
+  {}, // Retired 13
+  {0x123C54, 0x36ACAE, 0xC9E7D1, 0x36ACAE}, // Flow: deep water / foam
+  {} // Retired 15
+};
+
 // Default palette per native engine; retired engines hold 0.
 constexpr uint8_t Native[16] = {9, 3, 0, 10, 0, 0, 31, 32, 0, 6, 0, 22, 4, 0, 26, 0};
 
@@ -74,7 +95,8 @@ constexpr uint8_t Variants[PATTERNFLOW_PATTERN_COUNT] = {
   0, 23, 0, 25, 0, 2, 29, 0, 5, 0,         // 30–39
   0, 0, 28, 9, 0, 2, 28, 3, 8, 24,         // 40–49
   32, 0, 21, 22, 2, 29, 0, 0, 27, 3,       // 50–59
-  1, 30, 26, 0, 5, 10, 8, 2,               // 60–67
+  1, 30, 26, 0, 5, 10, 8, 2, 1, 1,         // 60–69
+  1, 1, 1, 1, 1, 1, 1,                     // 70–76
 };
 
 inline uint8_t forPattern(int engine, int variant) {

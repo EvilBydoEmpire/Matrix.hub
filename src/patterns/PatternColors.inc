@@ -2,7 +2,7 @@
 uint32_t compiledStop(int engine,int variant,int palette,int stop){
  if(palette==Palettes::Original){
    if(engine==PATTERNFLOW_COLLECTION)return PATTERNFLOW_METADATA[variant].originalColors[stop];
-   if(engine>=0&&engine<16)return ArtDirection::Native[engine][stop];
+   if(engine>=0&&engine<16)return Palettes::NativeOriginals[engine][stop];
  }
  return Palettes::Stops[Palettes::offered(palette)&&palette!=Palettes::Original?palette:0][stop];
 }

@@ -1,7 +1,7 @@
 // Library: every pattern in one grid; a tile plays its pattern.
-function selectedGalleryKey(){return state&&state.currentPattern===16?'p'+Number(state.params.variant||0):'n'+Number(state?state.currentPattern:0)}
+function selectedGalleryKey(){return state.currentPattern===16?'p'+state.params.variant:'n'+state.currentPattern}
 function activeLibraryItem(){return galleryItems.find(item=>item.key===selectedGalleryKey())}
-function testView(){return state.calibration?.chart?'Test chart':null}
+function testView(){return state.calibration.chart?'Test chart':null}
 function makeTile(item){
  const tile=element('button','tile'),canvas=document.createElement('canvas');
  tile.type='button';tile.dataset.key=item.key;

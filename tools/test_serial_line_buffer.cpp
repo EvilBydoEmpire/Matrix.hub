@@ -32,7 +32,7 @@ int main() {
   const std::string oversize = "USBPOST,CONTROL," + std::string(1100, 'y') + "WIFI,RESET";
   assert(feed(usb, oversize + "\r\n", lines, overflows).rfind("USBPOST,CONTROL,", 0) == 0);
   assert(lines == 2 && overflows == 1);
-  assert(feed(usb, "WIFI,STATUS\n", lines, overflows) == "WIFI,STATUS" && lines == 3);
+  assert(feed(usb, "USBGET,CONTROL\n", lines, overflows) == "USBGET,CONTROL" && lines == 3);
 
   // Exactly Capacity - 1 bytes fit; one more overflows.
   SerialLineBuffer<8> small;

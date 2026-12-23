@@ -3,7 +3,6 @@
 namespace {
 void renderAcidPattern(int index,uint16_t W,uint16_t H,float dt,const uint8_t p[4],
  const uint16_t* pal,PatternflowPixelWriter write,void* context){
- if(remixIndex!=400+index){resetRemixPattern();remixIndex=400+index;}
  remixClock+=dt*mapControl(p[0],.08f,2.4f);
  const float t=remixClock,inv=2.f/min(W,H),cx=(W-1)*.5f,cy=(H-1)*.5f;
  // Grid density runs from a coarse checker to the finest grid the panel still

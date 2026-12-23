@@ -74,9 +74,8 @@ function controlRows(){
  assert.equal(app.el('calR').value,'85','A pending edit is not overwritten');
  advance(130);
  assert.deepEqual(calls.slice(beforeBalance),[{command:'setColorCalibration',value:{r:85,g:80,b:70}}]);
- // Display tuning shows whenever the matrix reports a balance, and Reset asks first, then returns to the panel's default.
- run('state.calibration=null;renderCalibration()');assert.equal(app.el('calibrationPanel').hidden,true);
- run('state.calibration={chart:false,r:85,g:80,b:70,default:{r:100,g:69,b:94}};renderCalibration()');assert.equal(app.el('calibrationPanel').hidden,false);
+ // Reset asks first, then returns to the panel's default.
+ run('state.calibration={chart:false,r:85,g:80,b:70,default:{r:100,g:69,b:94}};renderCalibration()');
  const resetButton=web.node();resetButton.textContent='Reset white balance';const beforeReset=calls.length;
  ctx.resetColorCalibration(resetButton);assert.equal(calls.length,beforeReset,'The first press only arms the button');
  resetButton._armedAt=0;ctx.resetColorCalibration(resetButton);
@@ -87,19 +86,19 @@ function controlRows(){
 
 async function requests(){
  const {ctx,run,el,advance}=web.loadApp(),calls=[],messages=[];
- run('state={currentPattern:16,params:{variant:50}};refreshState=async()=>true');
+ run('state={currentPattern:16,params:{variant:50}};refreshState=async()=>{}');
  ctx.toast=(msg,ok=true)=>messages.push({msg,ok});
  // One write at a time, each carrying the pattern identity captured when it was issued.
  let release;ctx.fetch=async(url,opt)=>{calls.push({url,body:JSON.parse(opt.body)});await new Promise(r=>release=r);return ok};
  const first=ctx.post({command:'setParam',paramName:'c0',value:6});
- const second=ctx.post({command:'resetPattern'});
+ const reset=web.node();ctx.resetPattern(reset);reset._armedAt=-400;const second=ctx.resetPattern(reset);
  run('state.params.variant=51');await tick();assert.equal(calls.length,1,'Only one request may be in flight');
  release();await first;await tick();assert.equal(calls.length,2);assert.equal(calls[1].body.expectedVariant,50,'Capture identity before queued execution');release();await second;
  run('state.params.variant=50');calls.length=0;
  ctx.fetch=async(_,opt)=>{calls.push(JSON.parse(opt.body));return {ok:false,status:400,json:async()=>({success:false,message:'Edit rejected'})}};
  await assert.rejects(ctx.post({command:'setParam',paramName:'c0',value:6}),/Edit rejected/);assert.equal(calls.length,1);
  ctx.fetch=async()=>({ok:true,status:200,json:async()=>({success:false,message:'Storage full'})});
- assert.equal(await ctx.command('resetPattern'),false);assert.equal(messages.at(-1).ok,false);
+ await ctx.command('resetPattern');assert.equal(messages.at(-1).ok,false);
  ctx.fetch=async()=>({ok:true,status:200,json:async()=>{throw Error('bad')}});await assert.rejects(ctx.api('/control'),/sent no confirmation/);
  ctx.fetch=async()=>{throw Object.assign(Error(),{name:'AbortError'})};await assert.rejects(ctx.api('/control'),/did not answer/);
 
@@ -128,7 +127,7 @@ async function requests(){
  ctx.fetch=async(_,opt)=>{ordered.push(JSON.parse(opt.body).command);if(ordered.length===1)await new Promise(r=>releaseSave=r);return ok};
  ctx.editSchedule();ctx.flushEdits();await tick();
  ctx.debounce('pending',()=>ctx.command('setParam',{paramName:'c0',value:7}));
- const restart=ctx.wifiRequest('/control',{command:'connectWifi',value:1});
+ const restart=ctx.wifiRequest('/control',{command:'connectWifi',value:'Studio'});
  assert.equal(ordered.length,1,'Network restart must wait behind the schedule save');
  releaseSave();await restart;
  assert.deepEqual(ordered,['setSchedule','setParam','connectWifi']);
@@ -149,7 +148,7 @@ async function requests(){
 
  // Every pattern fills one grid; a tile plays its pattern, and the playing one is marked.
  const libraryCalls=[];ctx.fetch=async(_,opt)=>{libraryCalls.push(JSON.parse(opt.body));return ok};
- run('state={currentPattern:16,params:{variant:50}}');ctx.renderPatternGallery();
+ run('state={currentPattern:16,params:{variant:50},calibration:{chart:false}}');ctx.renderPatternGallery();
  const tiles=el('patternGallery').children,tile=key=>tiles.find(t=>t.dataset.key===key);
  assert.equal(tiles.length,run('galleryItems.length'));
  assert.equal(ctx.activeLibraryItem(),run('galleryItems').find(item=>item.variant===50));
@@ -158,7 +157,7 @@ async function requests(){
  await tile('p50').onclick();assert.equal(libraryCalls.length,0,'The playing pattern keeps playing');
  await tile('p65').onclick();await tile('n3').onclick();
  assert.deepEqual(libraryCalls,[{command:'setPatternVariant',value:65},{command:'setPattern',value:3}],'Every pattern plays at once');
- run('state={currentPattern:0,params:{}}');
+ run('state={currentPattern:0,params:{},calibration:{chart:false}}');
  assert.equal(ctx.selectedGalleryKey(),'n0','Native engines key on their engine ID');
  assert.equal(ctx.testView(),null);
  run('state.calibration={chart:true}');assert.equal(ctx.testView(),'Test chart');
@@ -205,7 +204,7 @@ async function reconnect(failedEndpoint){
  ctx.fetch=async url=>{
   calls.push(url);if(calls.length===1)throw Error('Network handoff');
   const data=url==='/control'?{success:true,stateRevision:7,currentPattern:16,params:{variant:50,c0:7}}
-   :{success:true,stateRevision:7,actualFPS:60,panelRefreshHz:60,backend:'ws2812',renderBudgetPercent:50,freeHeap:1024};
+   :{success:true,stateRevision:7};
   return {ok:true,status:200,json:async()=>data};
  };
  run('state={stateRevision:7,currentPattern:16,params:{variant:50,c0:9}};lastStateRevision=7;toast=()=>{};render=()=>{};renderSavedNetworks=()=>{}');
@@ -215,11 +214,25 @@ async function reconnect(failedEndpoint){
  assert.equal(run('state.params.c0'),7);
 }
 
+// A page older than the firmware reloads: every boot counts revisions from elsewhere, so it notices an update it slept through.
+async function updated(){
+ const {ctx,run}=web.loadApp(),calls=[],listeners={};let firmware='a',stateRevision=1,reloads=0;
+ ctx.fetch=async url=>{calls.push(url);return {ok:true,status:200,json:async()=>({success:true,stateRevision,firmware,currentPattern:16,params:{variant:69}})}};
+ ctx.location.reload=()=>reloads++;ctx.document.addEventListener=(type,listener)=>{listeners[type]=listener};
+ run('render=()=>{};renderSavedNetworks=()=>{};showView=()=>{};heartbeat=()=>{};start()');
+ await settle();await ctx.refreshDiagnostics();
+ assert.deepEqual(calls,['/control','/diagnostics'],'An unchanged revision needs no state read');assert.equal(reloads,0);
+ firmware='b';stateRevision=900;listeners.visibilitychange();await settle();
+ assert.deepEqual(calls.slice(2),['/diagnostics','/control']);assert.equal(reloads,1);
+ assert.equal(run('state.firmware'),'a','The outdated page never takes the new state');
+}
+
 // Every command the page sends exists in the firmware, every inline handler in the scripts, and names, labels and order match.
 function firmwareContracts(){
  const {run,plain}=web.loadApp(),script=web.script(),page=web.read('index.html'),source=web.readProject('src/main.cpp');
  const commands=new Set([...(script+page).matchAll(/(?:command\(|command:)\s*['"]([A-Za-z]+)['"]/g)].map(m=>m[1]));
  const backend=source.slice(source.indexOf('String processControlCommandJson(const String& body, int& status) {'),source.indexOf('void handleControlPost() {'));
+ assert(backend.includes('(!strcmp(commandName, "connectWifi") || !strcmp(commandName, "forgetWifi")) && !value.is<const char*>()'),'Network commands need a name');
  for(const name of commands)assert(backend.includes('"'+name+'"'),`Missing backend command: ${name}`);
  const handlers=new Set([...page.matchAll(/\son\w+="(?:[^"]*?;)?\s*(?:event\.preventDefault\(\);)?(?:await )?([A-Za-z]+)\(/g)].map(m=>m[1]));
  for(const name of handlers)assert(name==='command'||new RegExp(`function ${name}\\(`).test(script),`Missing handler: ${name}`);
@@ -227,6 +240,7 @@ function firmwareContracts(){
  const setter=source.split('bool setPatternParam(const char* name, JsonVariantConst value) {')[1].split('void sendJson(')[0];
  const getter=source.split('void addCurrentParamsToJson(JsonObject obj) {')[1].split('bool setPatternParam(')[0];
  const definitions=plain(run('defs'));
+ assert(source.split('void setup() {')[1].split('\n}')[0].includes('stateRevision = esp_random();'),'Each boot starts its revisions elsewhere');
  for(const engine of Object.keys(definitions).map(Number)){
   const write=setter.split('case '+enums[engine]+':')[1].split('break;')[0];
   const read=getter.split('case '+enums[engine]+':')[1].split('break;')[0];
@@ -239,9 +253,9 @@ function firmwareContracts(){
  const metadata=web.readProject('src/patterns/PatternflowPack.cpp').split('PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {')[1].split('\n};')[0].trim().split('\n')
   .map(row=>{const match=row.trim().match(/^\{"([^"]*)", \{([^}]*)\}/);return match&&[match[1],match[2].split(',').map(s=>s.trim()).map(s=>s==='nullptr'?null:s.slice(1,-1))]});
  for(const [variant,entry] of Object.entries(plain(run('collection'))))assert.deepEqual(entry,metadata[variant],`Collection ${variant} matches the firmware`);
- const firmwareIds=name=>web.readProject('src/patterns/PatternCatalog.h').split(name+'[')[1].split('{')[1].split('}')[0].split(',').map(Number);
- const gallery=[...firmwareIds('CORE_PATTERN_IDS'),...firmwareIds('COLLECTION_PATTERN_IDS')];
- assert.deepEqual(plain(run('galleryItems.map(x=>x.variant??x.engine)')),gallery,'The library follows the firmware gallery order');
+ const gallery=web.readProject('src/patterns/PatternCatalog.h').split('GALLERY[]={')[1].split('}')[0].split(',').map(Number);
+ assert.deepEqual(plain(run('galleryItems.map(x=>x.variant===null?x.engine:x.engine+x.variant)')),gallery,'The library follows the firmware gallery order');
+ assert.equal(gallery.length,run('Object.keys(defs).length+Object.keys(collection).length'),'The gallery lists every pattern the app names');
  console.log(`PASS firmware contracts: ${commands.size} commands, ${handlers.size} page handlers, names, labels and ${gallery.length} gallery entries`);
 }
 
@@ -250,6 +264,7 @@ function firmwareContracts(){
  await requests();
  for(const readFirst of [false,true])await staleRefresh(readFirst);
  for(const endpoint of ['/control','/diagnostics'])await reconnect(endpoint);
- console.log('PASS refreshes: stale polls reconcile and recover when a reboot reuses the revision');
+ await updated();
+ console.log('PASS refreshes: stale polls reconcile and recover when a reboot reuses the revision, and a page older than the firmware reloads');
  firmwareContracts();
 })().catch(error=>{console.error(error);process.exitCode=1});

@@ -28,8 +28,11 @@ def wifi_prelude():
         r'^const (?:unsigned long|uint8_t) (?:MAX_WIFI_NETWORKS|WIFI_\w+) = \d+;$', SOURCE, re.M))
     state = SOURCE[SOURCE.index('unsigned long wifiDisconnectedSince'):SOURCE.index('unsigned long wifiRetryAt = 0;')]
     return r'''
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -41,7 +44,6 @@ constexpr int WL_CONNECTED=3,WIFI_MODE_NULL=0,WIFI_STA=1;
 bool isAPMode=false;
 unsigned long millis(){return clockMs;}
 void delay(unsigned long){}
-template<class T> T constrain(T value,T low,T high){return value<low?low:value>high?high:value;}
 // Erasures, saves, restarts and radio actions in the order they happen.
 std::vector<std::string> events;
 struct Wifi {
@@ -54,17 +56,28 @@ struct Wifi {
  void setSleep(bool){}
  void setHostname(const char*){}
  void begin(const char* ssid,const char*){events.push_back(std::string("join ")+ssid);}
- void disconnect(bool,bool){events.push_back("stop joining");}
+ void disconnect(bool,bool){events.push_back("stop joining");if(statusValue==WL_CONNECTED)statusValue=6;}
  void softAPdisconnect(bool){events.push_back("close setup");}
  void setAutoReconnect(bool){}
 } WiFi;
 struct Store {
- bool opens=true,clears=true;std::string opened;std::map<std::string,int> ints;
+ bool opens=true,clears=true;int writesLeft=-1;std::string opened;std::map<std::string,int> ints;std::map<std::string,std::string> strings;
  bool begin(const char* name,bool){opened=name;return opens;}
  bool clear(){events.push_back("clear "+opened);return clears;}
  int getInt(const char* key,int fallback){auto found=ints.find(key);return found==ints.end()?fallback:found->second;}
+ // Accepts writesLeft more writes, or every write while it is negative.
+ bool lands(){if(writesLeft>0)writesLeft--;else if(!writesLeft)return false;return true;}
+ std::string getString(const char* key,const char* fallback){auto found=strings.find(key);return found==strings.end()?fallback:found->second;}
+ size_t putString(const char* key,const std::string& value){if(!lands())return 0;strings[key]=value;return value.size();}
+ bool isKey(const char* key){return ints.count(key)+strings.count(key)>0;}
+ std::function<void()> onErase=[]{};
+ bool remove(const char* key){onErase();return lands()&&ints.erase(key)+strings.erase(key)>0;}
  void end(){}
 } preferences;
+using Preferences=Store;
+void saveHomeAndStudio(int preferred){
+ preferences.ints={{"preferred",preferred}};preferences.strings={{"ssid_0","Home"},{"ssid_1","Studio"}};
+}
 struct Dns {void stop(){}} dnsServer;
 struct Esp {void restart(){events.push_back("restart");}} ESP;
 void persistSettledSettings(bool immediately=false){events.push_back(immediately?"save now":"save when due");}
@@ -80,19 +93,17 @@ struct Port {
 } Serial;
 bool responseSuccess=false;int responseStatus=0;
 void sendJson(bool success,const char*,int status=200){responseSuccess=success;responseStatus=status;}
-bool readWifiNetwork(uint8_t index,String& ssid,String& password){
- const char* names[]={"Home","Studio"};if(index>1)return false;
- ssid=names[index];password="secret";return true;
-}
+''' + constants + 'struct NetworkKey ' + body('struct NetworkKey {') + ';' + ''.join(definition(signature) for signature in [
+        'bool readWifiNetwork(int slot, String& ssid, String& password)', 'int savedNetworkSlot(const String& ssid)']) + r'''
 bool preferNetwork(int slot){events.push_back("prefer "+std::to_string(slot));return true;}
 bool mdnsStarted=false;const char* HOSTNAME="matrix-16";
 void configTzTime(const char*,const char*,const char*){}
 struct Mdns {bool begin(const char*){events.push_back("mdns");return true;} void addService(const char*,const char*,int){}} MDNS;
 void setupOta(){events.push_back("ota");}
-''' + constants + state + r'''unsigned long wifiRetryAt = 0;
+''' + state + r'''unsigned long wifiRetryAt = 0;
 void startAccessPoint(){isAPMode=true;wifiRetryPosition=0;wifiRetryAt=millis();events.push_back("open setup");}
 ''' + ''.join(definition(signature) for signature in [
-        'void startNetworkServices()', 'int savedNetworkAt(int position, int preferred, int count)',
+        'void startNetworkServices()', 'int savedNetworkAt(int position, int preferred)',
         'bool joinNextSavedNetwork()', 'void startWifi()', 'void joinedSavedNetwork()',
         'void holdWifiRetries()', 'void retrySavedNetworks()'])
 
@@ -149,18 +160,91 @@ int main(){
 '''
         run('wifi-state', fixture)
 
+    def test_forgetting_one_network_keeps_the_others(self):
+        fixture = wifi_prelude() + definition('int addOrUpdateNetwork(const String& ssid, const String& password)')
+        fixture += definition('bool forgetNetwork(int slot)') + definition('void maintainWifi()') + r"""
+using Names=std::vector<std::string>;
+void save(Names names,int preferred){
+ preferences.strings.clear();preferences.ints.clear();
+ if(preferred>=0)preferences.ints["preferred"]=preferred;
+ for(size_t i=0;i<names.size();i++)if(names[i].size()){
+  preferences.strings["ssid_"+std::to_string(i)]=names[i];preferences.strings["pass_"+std::to_string(i)]=names[i]+" key";
+ }
+}
+// The names in slot order, "" for a free slot, each saved one with its own password.
+Names saved(){
+ Names names;String ssid,password;
+ for(int slot=0;slot<MAX_WIFI_NETWORKS;slot++){
+  readWifiNetwork(slot,ssid,password);names.push_back(ssid);assert(ssid.empty()||password==ssid+" key");
+ }
+ while(names.size()&&names.back().empty())names.pop_back();
+ return names;
+}
+int main(){
+ auto fails=[](int landed,auto change){preferences.writesLeft=landed;assert(!change());preferences.writesLeft=-1;};
+ auto forgetHome=[]{return forgetNetwork(0);};auto addGarden=[]{return addOrUpdateNetwork("Garden","Garden key")>=0;};
+ // Forgetting one network leaves the others in their slots, and the next one saved takes the free slot.
+ save({"Home","Studio","Attic"},2);wifiRetrySlot=2;
+ assert(forgetNetwork(0)&&saved()==(Names{"","Studio","Attic"})&&preferences.strings.size()==4);
+ assert(preferences.getInt("preferred",-1)==2&&wifiRetrySlot==2&&events.empty());
+ assert(addGarden()&&saved()==(Names{"Garden","Studio","Attic"}));
+ // Forgetting the network tried first leaves no preference, and forgetting the last leaves nothing.
+ assert(forgetNetwork(0)&&forgetNetwork(1)&&forgetNetwork(2)&&preferences.strings.empty()&&preferences.ints.empty());
+ // Whatever a failing store refuses, every listed network keeps its own password, and trying again works.
+ save({"Home","Studio"},0);wifiRetrySlot=-1;
+ preferences.opens=false;assert(!forgetHome()&&!addGarden());preferences.opens=true;
+ fails(0,forgetHome);assert(saved()==(Names{"Home","Studio"})&&preferences.getInt("preferred",-1)==0);
+ for(int landed:{0,1}){fails(landed,addGarden);assert(saved()==(Names{"Home","Studio"}));}
+ preferences.writesLeft=1;assert(forgetHome());preferences.writesLeft=-1;
+ assert(saved()==(Names{"","Studio"})&&addGarden()&&saved()==(Names{"Garden","Studio"}));
+ // Eight networks fit; a known one renews its password in place, even then.
+ save({"A","B","C","D","E","F","G","H"},-1);assert(!addGarden()&&addOrUpdateNetwork("B","new")==1);
+ assert(preferences.strings["pass_1"]=="new"&&preferences.strings.size()==16);
+ // Forgetting the network being joined moves on to the others at once, whichever slots they have,
+ // while booting and with the setup network open.
+ for(int home:{0,2})for(bool setup:{false,true}){
+  Names names(3);names[home]="Home";names[2-home]="Studio";
+  save(names,home);events.clear();isAPMode=setup;wifiJoining=!setup;WiFi.statusValue=6;clockMs=100000;
+  wifiRetryPosition=0;wifiRetryAt=clockMs;joinNextSavedNetwork();clockMs+=1000;
+  assert(forgetNetwork(home));maintainWifi();assert((events==Names{"join Home","stop joining","join Studio"}));
+  assert(isAPMode==setup&&wifiJoining==!setup);
+ }
+ // Whichever network is forgotten during a round, and whenever, every other one is tried once before setup opens.
+ for(int saved=1;saved<32;saved++)for(int preferred=-1;preferred<5;preferred++)for(int step=0;step<5;step++)for(int slot=0;slot<5;slot++){
+  Names names(5);for(int i=0;i<5;i++)if(saved>>i&1)names[i]=std::string(1,'A'+i);
+  if(names[slot].empty())continue;
+  save(names,preferred);events.clear();isAPMode=mdnsStarted=false;WiFi.statusValue=6;startWifi();
+  for(int tick=0;!isAPMode;tick++){assert(tick<9);if(tick==step)assert(forgetNetwork(slot));clockMs+=WIFI_CONNECT_TIMEOUT_MS;maintainWifi();}
+  for(int i=0;i<5;i++){
+   const int tries=std::count(events.begin(),events.end(),"join "+names[i]);
+   assert(names[i].empty()||(i==slot?tries<=1:tries==1));
+  }
+ }
+ // Forgetting the network the radio has lost moves on too, even when it returns meanwhile, but not another one.
+ for(int slot:{0,1})for(bool returns:{false,true}){
+  save({"Home","Studio"},0);events.clear();isAPMode=wifiJoining=false;WiFi.statusValue=6;wifiRetryPosition=0;wifiRetrySlot=0;
+  if(returns)preferences.onErase=[]{WiFi.statusValue=WL_CONNECTED;};
+  assert(forgetNetwork(slot));preferences.onErase=[]{};maintainWifi();
+  assert((events==(slot?Names{}:Names{"stop joining","join Studio"})));
+ }
+ // Once a round is over, forgetting the network it tried last leaves the radio alone.
+ save({"Home"},0);events.clear();isAPMode=true;wifiRetryPosition=0;wifiRetrySlot=0;assert(forgetHome()&&events.empty());
+}
+"""
+        run('wifi-forget', fixture)
+
     def test_setup_network_retries_saved_networks(self):
         fixture = wifi_prelude() + definition('void maintainWifi()') + r'''
 int main(){
  // Every round visits each saved slot once, the one joined last first, in order otherwise.
- for(int count=0;count<=8;count++)for(int preferred=-1;preferred<=10;preferred++){
+ for(int preferred=-1;preferred<=10;preferred++){
   std::vector<int> order,expected;
-  for(int position=0,slot;(slot=savedNetworkAt(position,preferred,count))>=0;position++)order.push_back(slot);
-  if(preferred>=0&&preferred<count)expected.push_back(preferred);
-  for(int slot=0;slot<count;slot++)if(slot!=preferred)expected.push_back(slot);
+  for(int position=0,slot;(slot=savedNetworkAt(position,preferred))>=0;position++)order.push_back(slot);
+  if(preferred>=0&&preferred<MAX_WIFI_NETWORKS)expected.push_back(preferred);
+  for(int slot=0;slot<MAX_WIFI_NETWORKS;slot++)if(slot!=preferred)expected.push_back(slot);
   assert(order==expected);
  }
- preferences.ints={{"count",2},{"preferred",1}};
+ saveHomeAndStudio(1);
  WiFi.statusValue=6;startAccessPoint();events.clear();
  auto at=[](unsigned long ms){clockMs=ms;maintainWifi();};
  // A round tries the network joined last, then the other, one timeout each, and pauses a minute.
@@ -192,7 +276,7 @@ int main(){
  startWifi();assert((events==std::vector<std::string>{"open setup"})&&isAPMode&&!wifiJoining);
  // Boot starts the network joined last and returns at once; each further one
  // gets a connection timeout, and the setup network opens when none answers.
- isAPMode=false;events.clear();preferences.ints={{"count",2},{"preferred",1}};WiFi.statusValue=6;
+ isAPMode=false;events.clear();saveHomeAndStudio(1);WiFi.statusValue=6;
  clockMs=1000;startWifi();assert((events==std::vector<std::string>{"join Studio"})&&wifiJoining&&!isAPMode);
  at(7999);assert(events.size()==1);
  at(8000);at(14999);assert((events==std::vector<std::string>{"join Studio","join Home"}));
@@ -202,7 +286,7 @@ int main(){
  at(27000);WiFi.statusValue=WL_CONNECTED;at(27100);
  assert((events==std::vector<std::string>{"join Studio","join Home","prefer 0","mdns","ota"})&&!wifiJoining&&!isAPMode);
  // The network joined last answering first writes nothing.
- preferences.ints={{"count",2},{"preferred",0}};mdnsStarted=false;events.clear();WiFi.statusValue=6;clockMs=30000;startWifi();
+ saveHomeAndStudio(0);mdnsStarted=false;events.clear();WiFi.statusValue=6;clockMs=30000;startWifi();
  WiFi.statusValue=WL_CONNECTED;at(30100);assert((events==std::vector<std::string>{"join Home","mdns","ota"}));
  // Once joined, a lost network opens the setup network after a minute.
  events.clear();WiFi.statusValue=6;at(40000);at(99999);assert(!isAPMode);at(100000);assert(isAPMode);
@@ -298,19 +382,21 @@ struct Preferences {
 enum Animation {STARFIELD,PATTERNFLOW_COLLECTION=16};
 Animation currentAnimation=STARFIELD;
 struct ColorParams {uint16_t saturation;uint8_t palette;};
-struct PatternflowCollectionParams {uint8_t variant,control[4];};
+struct PatternflowCollectionParams {uint8_t variant,control[PATTERNFLOW_CONTROLS];};
 uint8_t starfield[4];PatternflowCollectionParams pfcParams;
 ColorParams colorParams[17];uint32_t paletteStops[17][4];
-const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT]={{"Shown",{"a","b","c","d"}}};
+const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT]={{"Shown",{"a","b","c","d"}},{"Five",{"a","b","c","d","e"}}};
+size_t collectionControlsSize();
 size_t engineControls(int engine,void*& controls){
- if(engine==PATTERNFLOW_COLLECTION){controls=&pfcParams;return sizeof(pfcParams);}
+ if(engine==PATTERNFLOW_COLLECTION){controls=&pfcParams;return collectionControlsSize();}
  controls=starfield;return sizeof(starfield);
 }
 bool brightnessDirty=false;unsigned long brightnessSaveDueMs=0;uint8_t deviceBrightness=3;
 void persistSettledSettings(bool immediately=false);
 '''
         fixture += SOURCE[SOURCE.index('struct PatternLook {'):SOURCE.index('bool readPatternRecord(')]
-        for signature in ['bool readPatternRecord(int engine, int variant)',
+        for signature in ['size_t collectionControlsSize()',
+                          'bool readPatternRecord(int engine, int variant)',
                           'size_t buildPatternRecord(uint8_t (&record)[PATTERN_RECORD_CAPACITY])',
                           'bool savePatternRecord()', 'bool savePendingRecords()', 'void markConfigEdited()',
                           'bool saveCurrentConfig()', 'void flushConfig()',
@@ -318,10 +404,10 @@ void persistSettledSettings(bool immediately=false);
             fixture += definition(signature)
         fixture += r'''
 // Leaves the playing pattern as startPattern does, then loads the next from its defaults and record.
-void play(int engine){
+void play(int engine,int variant=0){
  flushConfig();currentAnimation=(Animation)engine;
- void* controls;const size_t size=engineControls(engine,controls);memset(controls,0,size);
- readPatternRecord(engine,0);
+ if(engine==PATTERNFLOW_COLLECTION){pfcParams={};pfcParams.variant=variant;}else memset(starfield,0,sizeof(starfield));
+ readPatternRecord(engine,variant);
 }
 // A control byte stored under key, or -1 without a record.
 int stored(const char* key,size_t offset){return blobs.count(key)?blobs[key][sizeof(PatternLook)+offset]:-1;}
@@ -343,6 +429,11 @@ int main(){
  play(PATTERNFLOW_COLLECTION);assert(pfcParams.control[0]==8&&!pendingRecords.empty());
  storageWorks=true;persistSettledSettings(true);assert(pendingRecords.empty()&&stored("p0",0)==5);
  play(STARFIELD);assert(starfield[0]==5);
+ // Four controls store as four; a fifth is stored with the pattern that names it.
+ play(PATTERNFLOW_COLLECTION,1);pfcParams.control[4]=25;markConfigEdited();
+ play(PATTERNFLOW_COLLECTION);assert(pfcParams.control[4]==0);
+ assert(blobs["p16"].size()==sizeof(PatternLook)+5&&blobs["p17"].size()==sizeof(PatternLook)+6);
+ play(PATTERNFLOW_COLLECTION,1);assert(pfcParams.control[4]==25);
 }
 '''
         run('pattern-records', fixture)

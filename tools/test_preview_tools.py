@@ -22,7 +22,8 @@ class AtlasTest(unittest.TestCase):
 
     def test_every_panel_size_has_a_row_per_gallery_entry(self):
         keys = render_previews.gallery()
-        self.assertEqual(keys[:3], ['n0', 'n1', 'n3'])
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertLessEqual({'n0', 'n14', 'p0', 'p75'}, set(keys), 'Native engines and collection variants share one list')
         self.assertTrue(all(render_previews.flashing(k) for k in ('p65', 'p66', 'p67')) and not render_previews.flashing('n65'))
         header = render_previews.HEADER.read_text(encoding='utf-8')
         for name, panel, tile, budget, _, condition in render_previews.PROFILES:
@@ -34,6 +35,19 @@ class AtlasTest(unittest.TestCase):
                 self.assertIn(f'#if {condition}  // {name}', header)
                 with Image.open(io.BytesIO(atlas['png'])) as image:
                     self.assertEqual(image.size, (tile * render_previews.FRAMES, tile * len(keys)))
+
+    def test_every_thumbnail_moves_unless_its_pattern_flashes(self):
+        for _, panel, tile, *_ in render_previews.PROFILES:
+            with Image.open(io.BytesIO(render_previews.atlas(panel)['png'])) as image:
+                atlas = image.convert('RGB')
+            for row, key in enumerate(render_previews.gallery()):
+                frames = [atlas.crop((x * tile, row * tile, (x + 1) * tile, (row + 1) * tile)).tobytes() for x in range(render_previews.FRAMES)]
+                moved = sum(render_previews.change(a, b) for a, b in zip(frames, frames[1:])) / sum(map(sum, frames))
+                with self.subTest(panel=panel, pattern=key):
+                    self.assertEqual(moved, 0) if render_previews.flashing(key) else self.assertGreater(moved, .005)
+                    if key in render_previews.LAPSES:
+                        largest = max(render_previews.change(a, b) for a, b in zip(frames, frames[1:]))
+                        self.assertLessEqual(render_previews.change(frames[-1], frames[0]), 1.5 * largest, 'A time lapse loops without a jump')
 
     def test_encoding_quantises_until_the_budget_fits(self):
         image = Image.new('RGB', (96, 96))
@@ -66,6 +80,7 @@ class LocalPreviewTest(unittest.TestCase):
     def test_query_strings_reach_their_routes(self):
         self.assertEqual(self.request('GET', '/?view=device'), (build_web.bundle('index.html').encode(), 'text/html; charset=utf-8'))
         self.assertEqual(self.request('GET', '/preview-atlas.png?v=1'), (render_previews.atlas(16)['png'], 'image/png'))
+        self.assertEqual(self.request('GET', '/apple-touch-icon.png'), (build_web.TOUCH_ICON.read_bytes(), 'image/png'))
         self.assertEqual(self.request('GET', '/control?fresh=1')[0], preview_app.state)
 
     def test_palettes_recolour_and_unknown_ones_fail_clearly(self):

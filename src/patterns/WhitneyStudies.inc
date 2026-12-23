@@ -1,7 +1,7 @@
 // Ports of two privately supplied sketches: Kenny Kim's recreation of John
 // Whitney's Experiments in Motion Graphics (1968), and Chromatic Bloom, whose
 // author is unknown. Neither carries the Patternflow CC-BY-SA terms. Both draw
-// on the remix canvas with source-over blending: Motion Graphics as antialiased
+// on the shared canvas with source-over blending: Motion Graphics as antialiased
 // lines, Chromatic Bloom one pixel per particle.
 namespace {
 // Chromatic Bloom's counterpoint integrates its control, so moving it never
@@ -14,8 +14,8 @@ void renderWhitneyPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_
  const float seconds=dt*mapControl(p[0],.1f,1.9f);
  const float cx=(W-1)*.5f,cy=(H-1)*.5f,S=min(W,H)/64.f;
  whitneyClock+=seconds;
- uint16_t background=id==0?sourceColor(sourceColors,0x07181D):id==2?sourceColor(sourceColors,0x171815):0;
- for(int pixel=0;pixel<W*H;pixel++)remixPixels[pixel]=background;
+ const uint16_t background=sourceColor(sourceColors,id==0?0x07181D:0x171815);
+ for(int pixel=0;pixel<W*H;pixel++)canvas[pixel]=background;
  switch(id){
  case 0:{ // Two 31-line harmonic ribbons, cream first then magenta.
   const int lines=7+(p[1]*48+50)/100;
@@ -28,9 +28,9 @@ void renderWhitneyPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_
    float phase=t+i*phaseStep;
    float x1=(layer?fastCos(phase/5.f):fastSin(phase/5.f))*100.f;
    float x2=(layer?fastCos(phase/20.f):fastSin(phase/20.f))*200.f;
-   RemixPoint a={cx+x1*scale,cy+fastSin(phase/10.f)*150.f*scale};
-   RemixPoint b={cx+x2*scale,cy+fastSin(phase/40.f)*350.f*scale};
-   remixLine<remixOver>(a,b,layer?pink:cream,1.f,width);
+   CanvasPoint a={cx+x1*scale,cy+fastSin(phase/10.f)*150.f*scale};
+   CanvasPoint b={cx+x2*scale,cy+fastSin(phase/40.f)*350.f*scale};
+   canvasLine<canvasOver>(a,b,layer?pink:cream,1.f,width);
   }
   break;
  }
@@ -52,7 +52,7 @@ void renderWhitneyPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_
    float dx=smoothCos(a),dy=smoothSin(a);
    float scale=r/max(.0001f,max(fabsf(dx),fabsf(dy)));
    int x=(int)roundf(cx+dx*scale*cx),y=(int)roundf(cy+dy*scale*cy);
-   remixOver(x,y,ink[ribbon],.7f+.3f*u);
+   canvasOver(x,y,ink[ribbon],.7f+.3f*u);
   }
   break;
  }

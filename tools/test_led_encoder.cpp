@@ -35,7 +35,7 @@ static void assertProportional(const LedEncoder& e, uint16_t color, uint32_t gai
 
 int main() {
   LedEncoder e;
-  e.begin();
+  e.setBalance(100, 100, 100);
   const int neutral[3] = {100, 100, 100};
 
   assert(LedEncoder::gain(0, 1) == 0 && LedEncoder::gain(15, 1) == 65536);

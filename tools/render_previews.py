@@ -2,8 +2,8 @@
 """Render the gallery's thumbnails with the firmware's own code and embed one atlas per panel size.
 
 Every pattern plays from its compiled defaults on a renderer built with that firmware's panel geometry,
-and its row holds 24 frames from the fifth second on; flashing patterns get one still, so the library
-never flashes. WS2812 tiles are the panel's own pixels; HUB75 tiles average the 64-pixel frames down to
+and its row holds 24 frames from the fifth second on. Patterns too slow to move in that time get a time
+lapse, and flashing ones a single still, so the library never flashes. WS2812 tiles are the panel's own pixels; HUB75 tiles average the 64-pixel frames down to
 28. Each atlas is quantised until it fits its flash budget. Run this after changing a pattern, a palette
 or the gallery; tools/test_preview_tools.py reports a header older than its sources.
 """
@@ -12,6 +12,8 @@ import hashlib
 import io
 import json
 import logging
+import math
+import operator
 import os
 import pathlib
 import re
@@ -26,6 +28,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADER = ROOT / 'src/generated/PatternPreviewAtlas.h'
 WORK = ROOT / '.local/previews'
 FRAMES, INTERVAL_MS = 24, 67
+# Fifths of a second between the tiles of a time lapse, long enough for a wave to break or a line to grow.
+LAPSES = {'p36': 2, 'p58': 1, 'p64': 1, 'p68': 4, 'p69': 5, 'p70': 2, 'p71': 3, 'p72': 5, 'p73': 8, 'p74': 3, 'p75': 5, 'p76': 8}
+LAPSE_SECONDS = 240
+FADE = 6  # The last frames of a time lapse, which blend into the ones before its first.
 # Name, panel size, tile size, PNG budget in bytes, the firmware's geometry and the preprocessor condition
 # that selects the atlas.
 PROFILES = (
@@ -54,6 +60,29 @@ def source_digest() -> str:
     return digest.hexdigest()
 
 
+def change(a: bytes, b: bytes) -> int:
+    return sum(map(abs, map(operator.sub, a, b)))
+
+
+def liveliest(tiles: list, step: int) -> int:
+    """Where a time lapse starts: where it is bright, moves a lot and ends much as it began.
+
+    Its brightest frame, which the library shows as the poster, comes before the fade.
+    """
+    pixels = [tile.tobytes() for tile in tiles]
+    light = [sum(p) for p in pixels]
+    moved = [change(a, b) for a, b in zip(pixels, pixels[step:])]
+    mean_light, mean_moved = sum(light) / len(light), sum(moved) / len(moved)
+
+    def score(start: int) -> float:
+        row = range(start, start + FRAMES * step, step)
+        if max(light[i] for i in row[-FADE:]) >= max(light[i] for i in row[:-FADE]):
+            return -math.inf
+        return (sum(light[i] for i in row) / FRAMES / mean_light + sum(moved[i] for i in row[:-1]) / (FRAMES - 1) / mean_moved
+                - change(pixels[row[0]], pixels[row[-1]]) / mean_light)
+    return max(range(FADE * step, len(tiles) - (FRAMES - 1) * step), key=score)
+
+
 def render(profile) -> Image.Image:
     """One profile's atlas: a row of FRAMES tiles per gallery entry."""
     name, panel, tile, _, defines, _ = profile
@@ -65,20 +94,25 @@ def render(profile) -> Image.Image:
                     '-o', str(renderer)], check=True)
     keys = gallery()
     atlas = Image.new('RGB', (tile * FRAMES, tile * len(keys)))
-    frame_bytes = panel * panel * 3
+    size = panel * panel * 3
 
     def row(index_key):
         index, key = index_key
         raw = WORK / f'{name}-{key}.rgb'
-        subprocess.run([str(renderer), key, str(panel), str(raw)], check=True)
+        lapse = LAPSES.get(key)
+        # Films from the fifth second on: 30 frames a second, or five for a time lapse.
+        seconds, stride, skipped = (LAPSE_SECONDS, 12, 20) if lapse else (8, 2, 120)
+        subprocess.run([str(renderer), key, str(panel), str(raw), str(seconds), str(stride)], check=True)
         data = raw.read_bytes()
         raw.unlink()
+        film = [Image.frombytes('RGB', (panel, panel), data[i:i + size]) for i in range(skipped * size, len(data), size)]
+        if tile != panel:
+            film = [image.resize((tile, tile), Image.Resampling.BOX) for image in film]
+        start, step = (liveliest(film, lapse), lapse) if lapse else (0, 0 if flashing(key) else 2)
         for frame in range(FRAMES):
-            # The renderer writes 30 frames a second; tiles step two of them, from the fifth second.
-            source = 120 if flashing(key) else 120 + frame * 2
-            image = Image.frombytes('RGB', (panel, panel), data[source * frame_bytes:(source + 1) * frame_bytes])
-            if tile != panel:
-                image = image.resize((tile, tile), Image.Resampling.BOX)
+            image, fade = film[start + frame * step], frame - (FRAMES - FADE - 1)
+            if lapse and fade > 0:
+                image = Image.blend(image, film[start + (frame - FRAMES) * step], fade / (FADE + 1))
             atlas.paste(image, (frame * tile, index * tile))
 
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -120,7 +154,7 @@ def recorded_digest() -> str | None:
 
 def atlas(panel: int) -> dict:
     """The embedded atlas a panel of this size serves: its PNG, tile size and key, as the firmware reports them."""
-    name = next((p[0] for p in PROFILES if p[1] == panel), 'hub75')
+    name = next(p[0] for p in PROFILES if p[1] == panel)
     body = HEADER.read_text(encoding='utf-8').split(f'// {name}\n', 1)[1].split('#endif', 1)[0]
     data = bytes(int(v, 16) for v in re.findall(r'0x([0-9A-F]{2})', body.split('PROGMEM = {', 1)[1]))
     return {'png': data, 'tile': int(re.search(r'PATTERN_PREVIEW_WIDTH = (\d+)', body)[1]),

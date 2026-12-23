@@ -143,11 +143,13 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         try:
-            if path in ("/", "/index.html"):
+            if path == "/":
                 self.send_bytes(200, "text/html; charset=utf-8", build_web.bundle("index.html").encode("utf-8"))
             elif path == "/preview-atlas.png":
                 panel = usb_json("USBGET,CONTROL", "USBJSON,CONTROL,")["displayWidth"]
                 self.send_bytes(200, "image/png", render_previews.atlas(panel)["png"])
+            elif path == "/apple-touch-icon.png":
+                self.send_bytes(200, "image/png", build_web.TOUCH_ICON.read_bytes())
             elif path == "/control":
                 state = usb_json("USBGET,CONTROL", "USBJSON,CONTROL,")
                 # Thumbnails come from this checkout's atlas for the panel's size.

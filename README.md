@@ -6,7 +6,7 @@ Each matrix is an ESP32 driving an LED panel. The app runs on the matrix itself,
 
 ## Features
 
-- 62 patterns, from Patternflow community works and John Whitney studies to Pong Wars, each drawn at the panel's own resolution.
+- 71 patterns in one library that runs from chill to chaotic, each drawn at the panel's own resolution: Patternflow community works, John Whitney studies, Pong Wars and slow, mostly dark lamp patterns that follow the time of day.
 - A few controls per pattern, each of which visibly changes it, 22 colour palettes and seven single tones plus the pattern's original colours, and one saved configuration per pattern.
 - Cycling, a daily schedule with fades, and one brightness for the whole device.
 - Brightness, fades and white balance in linear light on WS2812B, dithered so every LED keeps its hue; a white balance and test chart on every panel.
@@ -24,7 +24,7 @@ Each matrix is an ESP32 driving an LED panel. The app runs on the matrix itself,
 ## Getting started
 
 1. Plug in the matrix. It starts playing at once and joins a saved network in the background; when none answers, it opens its own network, `Matrix.16-Setup` (or `-22`, `-64`).
-2. Join that network. On the page that opens, or at `http://192.168.4.1/`, choose your 2.4 GHz network, enter its password and press Join. The matrix restarts and joins it.
+2. Join that network. On the page that opens, or at `http://192.168.4.1/setup`, choose your 2.4 GHz network, enter its password and press Join. The matrix restarts and joins it.
 3. Switch back to your network and open `http://matrix-16.local/`. If the name does not resolve, use the address from your router's list of devices.
 
 ## Development
@@ -34,11 +34,11 @@ You need Git and Python 3; the host tests also need `clang++` and Node.js.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
-mkdir -p .local/platformio
-export PLATFORMIO_CORE_DIR="$PWD/.local/platformio"
 .venv/bin/pio run -e esp32_wroom_ws2812_16x16
 tools/run_host_tests.sh
 ```
+
+The first build downloads its toolchains, about 2 GB, into the ignored `.local/platformio`.
 
 Update a matrix over Wi-Fi with `tools/matrix_hub.py`. `inspect` confirms its profile and update readiness; `update` builds the matching image, uploads it and checks that the matrix restarted on the commit it built, which Device → About also shows:
 

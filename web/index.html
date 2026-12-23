@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#e6e4da" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121614" media="(prefers-color-scheme: dark)">
 <title>Matrix</title>
+<link rel="icon" href="apple-touch-icon.png" type="image/png" sizes="180x180">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0b0c'/%3E%3Cpath d='M8 10h16M8 16h16M8 22h16' stroke='%23ece8df' stroke-width='4' stroke-dasharray='4 2'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body data-view="playing">
@@ -51,14 +54,14 @@
    <h2 id="wifiHeading">Wi-Fi</h2>
    <div class="settings">
     <p id="networkInfo"></p>
-    <div id="wifiPick" class="field"><label for="savedWifi">Other saved networks</label><div class="pick"><select id="savedWifi"></select><button id="connectWifi" class="button" type="button" onclick="connectSavedNetwork(this)">Connect</button></div></div>
+    <div id="wifiPick" class="field"><label for="savedWifi">Other saved networks</label><div class="pick"><select id="savedWifi"></select><button id="connectWifi" class="button" type="button" onclick="connectSavedNetwork(this)">Connect</button><button id="forgetSavedWifi" class="quiet danger" type="button" onclick="forgetSavedNetwork(this)">Forget</button></div></div>
     <div class="field">Add a network<div class="two"><input id="newSsid" type="text" maxlength="32" aria-label="Network name" placeholder="Name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="newPass" type="password" maxlength="64" aria-label="Password" placeholder="Password" autocomplete="off"></div></div>
     <button id="saveWifi" class="button" type="button" onclick="addNetwork()">Save network</button>
     <p id="wifiMessage" class="hint" role="status" aria-live="polite" hidden></p>
     <button id="forgetWifi" class="quiet danger" type="button" onclick="resetWifi(this)">Forget all networks</button>
    </div>
   </section>
-  <section id="calibrationPanel" class="group" aria-labelledby="calibrationHeading" hidden>
+  <section class="group" aria-labelledby="calibrationHeading">
    <h2 id="calibrationHeading">Display tuning</h2>
    <div class="settings">
     <p class="hint">Show the test chart and lower the strongest colour until white looks neutral. The balance applies to every pattern.</p>

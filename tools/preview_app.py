@@ -34,7 +34,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(diagnostics)
         elif path == '/preview-atlas.png':
             self.send(render_previews.atlas(state['displayWidth'])['png'], 'image/png')
-        elif path in ('/', '/index.html'):
+        elif path == '/apple-touch-icon.png':
+            self.send(build_web.TOUCH_ICON.read_bytes(), 'image/png')
+        elif path == '/':
             self.send(build_web.bundle('index.html').encode(), 'text/html; charset=utf-8')
         elif path == '/setup':
             self.send(build_web.bundle('setup.html').encode(), 'text/html; charset=utf-8')

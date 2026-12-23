@@ -38,16 +38,11 @@ function queueWrite(operation){
  return run.finally(()=>{pendingCommands--;refreshWhenIdle()});
 }
 function postJson(url,body){return api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
-// Pattern writes capture the playing pattern when issued, so a later switch makes them fail instead of editing another pattern.
-function post(body){
- const scoped=['setParam','resetPattern'];
- if(state&&scoped.includes(body.command)&&body.expectedPattern===undefined)body={...body,expectedPattern:state.currentPattern,expectedVariant:state.params.variant||0};
- return queueWrite(()=>postJson('/control',body));
-}
+function post(body){return queueWrite(()=>postJson('/control',body))}
 async function command(command,extra={}){
  if(command!=='setParam')flushEdits();
- try{await post({command,...extra});if(['setPattern','setPatternVariant','resetPattern','setAutoCycle'].includes(command))await refreshState(true);return true}
- catch(e){toast(e.message,false);await refreshState(true);return false}
+ try{await post({command,...extra});if(['setPattern','setPatternVariant','resetPattern','setAutoCycle'].includes(command))await refreshState(true)}
+ catch(e){toast(e.message,false);await refreshState(true)}
 }
 // Send the latest value after a short pause, and at least every 300 ms while dragging.
 function debounce(key,fn){
@@ -60,14 +55,16 @@ function refreshWhenIdle(){if(refreshRequested&&!pendingCommands&&!refreshPromis
 function refreshState(forceControls=false){
  refreshControls=refreshControls||forceControls;
  if(refreshPromise)return refreshPromise;
- if(pendingCommands){refreshRequested=true;return Promise.resolve(false)}
+ if(pendingCommands){refreshRequested=true;return Promise.resolve()}
  refreshPromise=(async()=>{try{
   const version=writeVersion,next=await api('/control');
-  if(pendingCommands||version!==writeVersion){refreshRequested=true;return false;}
+  if(pendingCommands||version!==writeVersion){refreshRequested=true;return}
+  // After an update this page no longer matches the matrix's patterns, so load the one that does.
+  if(state&&state.firmware!==next.firmware){location.reload();return}
   state=next;lastStateRevision=state.stateRevision;
-  loadPreviewAtlas(state.previewAtlasKey||'default');
-  render(refreshControls);refreshControls=false;renderSavedNetworks();return true;
- }catch(e){lastStateRevision=null;connectionStatus(false);toast(e.message,false);return false}finally{refreshPromise=null;refreshWhenIdle()}})();
+  loadPreviewAtlas(state.previewAtlasKey);
+  render(refreshControls);refreshControls=false;renderSavedNetworks();
+ }catch(e){lastStateRevision=null;connectionStatus(false);toast(e.message,false)}finally{refreshPromise=null;refreshWhenIdle()}})();
  return refreshPromise;
 }
 // Diagnostics double as the heartbeat: a changed revision, or recovery after a failure, triggers a state read.

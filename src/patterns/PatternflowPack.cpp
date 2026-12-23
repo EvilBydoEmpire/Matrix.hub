@@ -23,7 +23,7 @@
 #include "Rgb565.h"
 
 const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {
-  {"Vector Field Flow", {"Turbulence", "Velocity", "Density", nullptr}, {50,35,50,10}, {0x174d62,0x3dadae,0xc4e3d4,0x3dadae}},
+  {"Vector Flow", {"Turbulence", "Flow speed", "Density", nullptr}, {50,35,50,10}, {0x174d62,0x3dadae,0xc4e3d4,0x3dadae}},
   {"Chromatic Vortex", {"Split", "Swirl speed", "Density", nullptr}, {40,25,40,50}, {0x283b8c,0x4acac8,0xd3b2de,0x4acac8}},
   {"Liquid Ripple", {"Refraction", "Speed", "Waves", "Specular"}, {40,40,50,20}, {0x103b59,0x459eb2,0xcae1d6,0x459eb2}},
   {"Kaleidoscope", {"Symmetry", "Speed", "Core depth", "Twist"}, {30,30,50,40}, {0x622e75,0xc88098,0xecd5aa,0xc88098}},
@@ -31,9 +31,9 @@ const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {
   {"Colour Ribbons", {nullptr, "Speed", "Ribbons", "Amplitude"}, {50,25,50,50}, {0xb05857,0xe8b987,0x468f9b,0xe8b987}},
   {"Folded Cross", {"Tile size", "Speed", "Folds", nullptr}, {50,30,50,30}, {0xdfddd1,0xdfddd1,0xdfddd1,0xdfddd1}},
   {"Bitwise Shards", {"Block size", "Speed", "Bit shift", nullptr}, {50,30,40,30}, {0x337a89,0xc0dcd1,0x337a89,0xc0dcd1}},
-  {"Blooming Bioluminescence", {"Cells", "Speed", "Plasma", nullptr}, {38,38,50,0}, {0xFF4226,0x8080F3,0x000FF1,0x807303}},
-  {"Chladni Acoustic Waves", {"Mode N", "Mode M", "Speed", "Edge sharpness"}, {29,36,17,37}, {0x000000,0x4500AC,0x8800C9,0xFF0000}},
-  {"Pulsating Solar Flare", {"Density", "Pulse speed", "Wave height", "Glow"}, {29,19,44,50}, {0xFF0000,0xFF3900,0xFF7000,0xFFD000}},
+  {"Living Light", {"Cells", "Speed", "Plasma", nullptr}, {38,38,50,0}, {0xFF4226,0x8080F3,0x000FF1,0x807303}},
+  {"Chladni Plate", {"Mode N", "Mode M", "Speed", "Edge sharpness"}, {29,36,17,37}, {0x000000,0x4500AC,0x8800C9,0xFF0000}},
+  {"Solar Flare", {"Density", "Pulse speed", "Wave height", "Glow"}, {29,19,44,50}, {0xFF0000,0xFF3900,0xFF7000,0xFFD000}},
   {"Death Star", {"Orbit speed", "Point density", "Dish size", "Equator glow"}, {25,58,38,62}, {0xbdcfc7,0xbdcfc7,0xbdcfc7,0xbdcfc7}},
   {"Pendulum Waves", {"Speed", "Base frequency", "Frequency spread", nullptr}, {12,34,50,8}, {0x8eb8cd,0xe7d5aa,0x8eb8cd,0xe7d5aa}},
   {"Nachtschwärmer", {"Flow speed", "Blob size", "Gooeyness", "Particles"}, {8,32,42,34}, {0x17535e,0x4fbaa9,0xc7ddd0,0x4fbaa9}},
@@ -44,11 +44,11 @@ const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {
   {"Vega Lens", {"Grid","Bulge","Wave depth",nullptr}, {67,75,47,0}, {0xD92929,0x24A361,0x576FD6,0x1C7052}},
   {"Twisted Tunnel", {"Ring spacing","Twist",nullptr,"Travel speed"}, {50,50,50,8}, {0xD11414,0x0F478C,0xF2C20A,0xFFFFFF}},
   {}, // Retired ID 20
-  {"Soliton Lattice Echo", {"Kink energy","Relative pace","Soliton count","Echo length"}, {10,10,50,83}, {0x000000,0x363636,0x737373,0xA1A1A1}},
-  {"Ripple Cell Grid", {"Wave speed","Cell size","Ripple depth","Dot width"}, {50,67,50,40}, {0x000000,0xFF0000,0xEEFF00,0x000000}},
+  {"Soliton Echo", {"Kink energy","Relative pace","Soliton count","Echo length"}, {10,10,50,83}, {0x000000,0x363636,0x737373,0xA1A1A1}},
+  {"Ripple Grid", {"Wave speed","Cell size","Ripple depth","Dot width"}, {50,67,50,40}, {0x000000,0xFF0000,0xEEFF00,0x000000}},
   {"Poolside", {"Pool depth","Wave drift","Chop","Swell wavelength"}, {33,26,50,0}, {0x000000,0x1100FF,0xFF0000,0xFF0000}},
   {}, // Retired ID 24
-  {"Squircle Spacetime Warp", {"Circle to square","Gravity lens","Grid frequency","Cell phase"}, {65,44,29,0}, {0x000000,0x55555B,0xAAAAB0,0xFFFFFF}},
+  {"Squircle Warp", {"Circle to square","Gravity lens","Grid frequency","Cell phase"}, {65,44,29,0}, {0x000000,0x55555B,0xAAAAB0,0xFFFFFF}},
   {}, // Retired ID 26
   {}, // Retired ID 27
   {}, // Retired ID 28
@@ -66,12 +66,12 @@ const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {
   {}, // Retired ID 40
   {}, // Retired ID 41
   {"Infinite Squares", {"Travel speed","Square count","Corkscrew","Line weight"}, {28,48,46,34}, {0x50d6f8,0x7462f0,0xf55fb8,0xf9bf6b}},
-  {"Motion Graphics 1968", {"Motion speed","Line count","Phase spacing",nullptr}, {50,50,50,50}, {0x07181D,0xDCD5BF,0xA34A80,0xDCD5BF}},
+  {"Motion Graphics", {"Motion speed","Line count","Phase spacing",nullptr}, {50,50,50,50}, {0x07181D,0xDCD5BF,0xA34A80,0xDCD5BF}},
   {}, // Retired ID 44
   {"Chromatic Bloom", {"Bloom speed","Particle count","Petal folding","Counterpoint"}, {38,65,55,45}, {0xFBFAF8,0xF3EA83,0xC85D4D,0x4A64C7}},
   {"Abyssal Vortex", {"Ring count","Flow speed","Vortex twist","Braiding"}, {50,23,44,50}, {0x00ff2d,0x00dcd7,0x0064ff,0x001cc3}},
   {"Interference", {"Motion speed","Wavelength","Distortion","Wave interference"}, {28,24,41,55}, {0xf4475d,0xf9c45f,0x4ad0c3,0x7664f0}},
-  {"Ripples", {"Expansion speed","Ring width","Spawn density","Decay"}, {64,24,55,24}, {0x54d2b6,0x55bfd8,0x476bef,0x935de8}},
+  {"Ripples", {"Expansion","Ring width","Spawn density","Decay","Speed"}, {64,24,55,24,50}, {0x54d2b6,0x55bfd8,0x476bef,0x935de8}},
   {"Luminous Loom", {"Weave speed","Ribbon count","Undulation","Ribbon width"}, {28,40,55,65}, {0xf5736d,0xfacb8e,0x4cd5c5,0x595bd1}},
   {"Ferrofluid", {"Flow speed","Droplets","Cohesion","Metallic reflection"}, {25,50,36,85}, {0x1d3c62,0x5dd6ca,0xeaf1df,0x769fb5}},
   {"Accretion", {"Orbital speed","Disc tilt","Event horizon",nullptr}, {30,34,45,55}, {0xfce09c,0xf7a458,0xd56673,0x6f56c8}},
@@ -91,16 +91,20 @@ const PatternflowMetadata PATTERNFLOW_METADATA[PATTERNFLOW_PATTERN_COUNT] = {
   {"Chrono Iris", {"Pulse rate","Petal count","Exposure width","Flash depth"}, {8,40,60,18}, {0x5171a6,0xa8c8d6,0xe1d9ba,0xa8c8d6}},
   {"Rolling Silk", {"Pulse rate","Curtain density","Exposure width","Flash depth"}, {6,32,65,16}, {0x3b7380,0x9ac4bb,0xddcfa5,0x9ac4bb}},
   {"Lantern Garden", {"Pulse rate","Lantern count","Exposure width","Flash depth"}, {9,35,55,20}, {0xaf704e,0xe0bb83,0xaf704e,0xe0bb83}},
+  {"Lava Lamp", {"Flow speed","Wax","Merge"}, {38,40,50}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Last Light", {"Drift speed","Cloud cover","Glow width"}, {30,55,60}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Smoulder", {"Burn speed","Fuel","Embers"}, {35,60,40}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Undertow", {"Wave speed","Reach","Foam"}, {25,60,40}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Pinhole Suns", {"Breeze","Sun size","Canopy gaps","Moon size"}, {30,90,35,50}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Night Windows", {"Pace","Residents","Dimmer"}, {35,50,60}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Wick", {"Pace","Flame size","Draught"}, {30,50,35}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Cinders", {"Pace","Resting glow"}, {40,50}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
+  {"Tendril", {"Growth speed","Length","Curl"}, {45,50,50}, {0x5a0a06,0xc0300c,0xffd25a,0xf07818}},
 };
 
 namespace {
-#if defined(MATRIX_PROFILE_WS2812) && defined(WS2812_MATRIX_WIDTH) && defined(WS2812_MATRIX_HEIGHT)
-constexpr uint16_t GEOMETRY_PIXELS=WS2812_MATRIX_WIDTH*WS2812_MATRIX_HEIGHT;
-#else
-constexpr uint16_t GEOMETRY_PIXELS=64*64;
-#endif
-float polarRadius[GEOMETRY_PIXELS];
-float polarAngle[GEOMETRY_PIXELS];
+float polarRadius[MAX_PIXELS];
+float polarAngle[MAX_PIXELS];
 uint16_t geometryWidth = 0, geometryHeight = 0;
 inline float unit(uint8_t value) { return value / 100.0f; }
 inline float mapControl(uint8_t value, float lo, float hi) {
@@ -184,10 +188,6 @@ IRAM_ATTR uint16_t trailColor(const uint16_t* rgb, const TrailCap& cap) {
   return rgb565(min(cap.r,int(rgb[0]))*(1.f/65534),min(cap.g,int(rgb[1]))*(1.f/65520),min(cap.b,int(rgb[2]))*(1.f/65534));
 }
 
-inline uint32_t nextRandom(uint32_t& state) {
-  state = state * 1664525UL + 1013904223UL;
-  return state;
-}
 
 inline float randomUnit(uint32_t& state) {
   return (nextRandom(state) >> 8) / 16777216.0f;
@@ -213,35 +213,45 @@ int fixedSteps(float& carry, float dt, float rate) {
 }
 
 #include "PatternflowImports.inc"
+#include "Canvas.inc"
 #include "PatternRemixes.inc"
 #include "WhitneyStudies.inc"
 #include "AdvancedStudies.inc"
 #include "NovaStudies.inc"
 #include "AcidStudies.inc"
 #include "PongWars.inc"
-#include "Classic08.inc"
+#include "SketchPatterns.inc"
 #include "FlashingStudies.inc"
+#include "LampStudies.inc"
 
 void PatternflowPack::reset(uint8_t index) {
   if (index < PACK_CLOCKS) time_[index] = 0.0f;
   pendulumPhase_[0] = pendulumPhase_[1] = 0.0f;
   resetImportedPattern();
+  releaseCanvas();
   resetRemixPattern();
   resetWhitneyPattern();
   resetAdvancedPattern();
   resetPongWars();
-  resetClassic08();
+  resetSketchPattern();
   resetFlashingStudies();
+  resetLampPattern();
+}
+
+void PatternflowPack::setLocalTime(float day, float year) {
+  day_ = day;
+  // Warmest at 14:00 and at the summer solstice, coolest twelve hours and six months away.
+  warmthTarget_ = .75f * cosf(2 * PI * (day - 14.f / 24)) + .25f * cosf(2 * PI * (year - 171.5f / 365));
 }
 
 void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
-                             float deltaTime, const uint8_t p[4],
+                             float deltaTime, const uint8_t p[PATTERNFLOW_CONTROLS],
                              const uint16_t palette[256], const SourceColors& sourceColors,
                              PatternflowPixelWriter writer, void* context) {
   if (index >= PATTERNFLOW_PATTERN_COUNT || !PATTERNFLOW_METADATA[index].name ||
       !writer || width == 0 || height == 0) return;
   ensureFastMath();
-  if (width > 64 || height > 64 || (uint32_t)width*height > GEOMETRY_PIXELS) return;
+  if (width > 64 || height > 64 || width * height > MAX_PIXELS) return;
   // A stalled frame advances every pattern by at most a tenth of a second.
   deltaTime = constrain(deltaTime, 0.f, .1f);
   if (geometryWidth != width || geometryHeight != height) {
@@ -255,8 +265,11 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
     }
     geometryWidth=width;geometryHeight=height;
   }
+  // Warmth follows the clock over about a minute, so setting it never jumps.
+  warmth_ += (warmthTarget_ - warmth_) * min(1.f, deltaTime * (1.f / 20));
+  if(index >= 68) { renderLampPattern(index-68,width,height,deltaTime,p,palette,warmth_,day_,writer,context); return; }
   if(index >= 65) { renderFlashingStudy(index-65,width,height,deltaTime,p,palette,writer,context); return; }
-  if(index >= 63) { renderClassic08(index-63,width,height,deltaTime,p,palette,writer,context); return; }
+  if(index >= 63) { renderSketchPattern(index-63,width,height,deltaTime,p,palette,writer,context); return; }
   if(index >= 60) { renderAcidPattern(index-60,width,height,deltaTime,p,palette,writer,context); return; }
   if(index == 59) { renderNovaPattern(7,width,height,deltaTime,p,palette,writer,context); return; }
   if(index == 58) { renderPongWars(width,height,deltaTime,p,palette,writer,context); return; }
@@ -280,14 +293,13 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       writer(context,x,y,sourceColor(sourceColors,(int)r,(int)g,(int)b));
   };
   struct Point3 { float x, y, z; };
-  struct ScreenPoint { float x, y, z; };
-  auto rotate3 = [](Point3 v, float ax, float ay, float az) {
-    const float sx=fastSin(ax),cx=fastCos(ax),sy=fastSin(ay),cy=fastCos(ay),sz=fastSin(az),cz=fastCos(az);
-    const float y1=v.y*cx-v.z*sx,z1=v.y*sx+v.z*cx;
-    const float x2=v.x*cy+z1*sy,z2=-v.x*sy+z1*cy;
-    return Point3{x2*cz-y1*sz,x2*sz+y1*cz,z2};
+  // Turns a point about the x axis, then the z axis.
+  auto rotate3 = [](Point3 v, float ax, float az) {
+    const float sx=fastSin(ax),cx=fastCos(ax),sz=fastSin(az),cz=fastCos(az);
+    const float y=v.y*cx-v.z*sx;
+    return Point3{v.x*cz-y*sz,v.x*sz+y*cz,v.y*sx+v.z*cx};
   };
-  auto drawLine = [&](ScreenPoint a, ScreenPoint b, float hueA, float hueB, float value) {
+  auto drawLine = [&](Point3 a, Point3 b, float hueA, float hueB, float value) {
     paletteLine(writer, context, width, height, palette, a.x, a.y, b.x, b.y, hueA, hueB, value);
   };
   auto ambientSpeed = [](uint8_t value, float slow, float fast) {
@@ -295,7 +307,7 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
   };
 
   switch (index) {
-    case 0: { // Vector Field Flow
+    case 0: { // Vector Flow
       const float turbulence = unit(p[0]);
       t += deltaTime * mapControl(p[1], 0.2f, 6.0f);
       const float density = mapControl(p[2], 1.0f, 20.0f);
@@ -375,7 +387,7 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       const float base=unit(p[3]),banding=.3f*block64/block;
       for(int y=0;y<height;y++) for(int x=0;x<width;x++){const int bx=y/block,ax=x/block,mx=abs(x%(block*2)-block),my=abs(y%(block*2)-block),id=(ax^bx)<<shift;const float v=fabsf(fastSin((mx+my)*banding+id*.1f+t));if(v>.6f)put(x,y,base+(ax^bx)*.07f,(v-.6f)/.4f);else if(v<.05f)put(x,y,base+.5f,.15f);} break;
     }
-    case 8: { // Blooming Bioluminescence by @WollyMeister
+    case 8: { // Living Light by @WollyMeister
       static const float orbitA[10] = {1.30f,.71f,1.13f,.92f,1.47f,.63f,1.21f,.84f,1.38f,1.05f};
       static const float orbitB[10] = {.94f,1.23f,.81f,1.41f,.73f,1.32f,1.02f,1.51f,.62f,1.17f};
       static const float orbitPhase[10] = {0,.63f,1.26f,1.89f,2.51f,3.14f,3.77f,4.40f,5.03f,5.65f};
@@ -383,7 +395,6 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       const int cells = constrain((int)roundf(mapControl(p[0], 2, 10)), 2, 10);
       t += deltaTime * mapControl(p[1], .1f, 3.f);
       const float plasmaStrength = mapControl(p[2], 0, 3.f);
-      const float baseHue = unit(p[3]);
       float cellX[10], cellY[10], pulse[10];
       for (int i=0; i<cells; i++) {
         cellX[i] = fastSin(t*orbitA[i]+orbitPhase[i])*orbitRadius[i]*aspect;
@@ -407,13 +418,13 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
         const float glow=softExpNeg(distance*4.f),core=softExpNeg(distance*14.f);
         const float rim=softExpNeg(border*9.f)*.7f;
         const float brightness=clamp01(glow*1.1f+rim+core*.45f);
-        const float hue=baseHue+nearest/(float)cells+border*.3f+plasma*.12f+t*.03f;
+        const float hue=nearest/(float)cells+border*.3f+plasma*.12f+t*.03f;
         if(brightness>.012f)putRgb(x,y,(.5f+.5f*fastCos(hue*2*PI))*brightness*255,
           (.5f+.5f*fastCos((hue*1.1f+.33f)*2*PI))*brightness*255,
           (.5f+.5f*fastCos((hue*.9f+.67f)*2*PI))*brightness*255);
       } break;
     }
-    case 9: { // Chladni Acoustic Waves by @engmung
+    case 9: { // Chladni Plate by @engmung
       const float n=mapControl(p[0],1,8),m=mapControl(p[1],1,12);
       t += deltaTime*mapControl(p[2],.2f,2.f);
       const float sharp=mapControl(p[3],1,20);
@@ -428,7 +439,7 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
           putRgb(x,y,102*low+153*high,0,255*low*(1-high));}
       } break;
     }
-    case 10: { // Pulsating Solar Flare by @martinnlopez
+    case 10: { // Solar Flare by @martinnlopez
       // Below 32 pixels dots keep half their 64-pixel spacing, and fewer of them
       // fill the same share of the panel.
       const float panel=min(width,height)/64.f,sizeScale=max(.5f,panel);
@@ -462,8 +473,8 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       const float radius=min(width,height)*.39f;
       const float az=-t*.72f,tilt=.22f+.12f*fastSin(t*.23f);
       auto projectStar=[&](Point3 v){
-        const Point3 q=rotate3(v,tilt,0,az);
-        return ScreenPoint{cx+q.x*radius,cy+q.y*radius,q.z};
+        const Point3 q=rotate3(v,tilt,az);
+        return Point3{cx+q.x*radius,cy+q.y*radius,q.z};
       };
       for(int j=1;j<latitudes;j++){
         const float latitude=-PI*.5f+PI*j/latitudes;
@@ -474,16 +485,16 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
           const bool insideDish=local.x>.65f &&
             local.y*local.y+local.z*local.z<dishRadius*dishRadius;
           if(!insideDish){
-            const ScreenPoint q=projectStar(local);
+            const Point3 q=projectStar(local);
             put((int)roundf(q.x),(int)roundf(q.y),.58f+.24f*q.z+t*.012f,
                 .48f+.48f*(q.z*.5f+.5f));
           }
         }
       }
-      ScreenPoint previous={};
+      Point3 previous={};
       for(int i=0;i<=longitudes;i++){
         const float a=2*PI*(i%longitudes)/longitudes;
-        const ScreenPoint q=projectStar({fastCos(a),fastSin(a),0});
+        const Point3 q=projectStar({fastCos(a),fastSin(a),0});
         if(i)drawLine(previous,q,.47f,.68f,equatorGlow);
         previous=q;
       }
@@ -493,7 +504,7 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
         for(int i=0;i<=dishSegments;i++){
           const float a=2*PI*(i%dishSegments)/dishSegments;
           const float x=fastSqrt(max(0.f,1.f-rr*rr));
-          const ScreenPoint q=projectStar({x,rr*fastCos(a),rr*fastSin(a)});
+          const Point3 q=projectStar({x,rr*fastCos(a),rr*fastSin(a)});
           if(i)drawLine(previous,q,.02f+.15f*ring,.12f+.15f*ring,.95f);
           previous=q;
         }
@@ -508,11 +519,11 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       pendulumPhase_[1]+=step*mapControl(p[2],.05f,6.f);
       const float margin=mapControl(p[3],0.f,min(width,height)*.32f);
       const float amplitude=max(.2f,cy-margin);
-      ScreenPoint previous={0,0,0};
+      Point3 previous={0,0,0};
       for(int x=0;x<width;x++){
         const float k=width>1?x/(float)(width-1):0;
         const float y=cy+amplitude*fastSin(pendulumPhase_[0]+k*pendulumPhase_[1]);
-        const ScreenPoint q={(float)x,y,0};
+        const Point3 q={(float)x,y,0};
         if(x)drawLine(previous,q,k*.45f+t*.012f,k*.45f+t*.012f,.78f);
         put(x,(int)roundf(y),k*.45f+t*.012f,1.f);
         previous=q;
@@ -586,19 +597,22 @@ void PatternflowPack::render(uint8_t index, uint16_t width, uint16_t height,
       const int voices=constrain((int)roundf(mapControl(p[1],5.f,13.f)),5,13);
       const float radius=mapControl(p[2],min(width,height)*.15f,min(width,height)*.44f);
       const int ghosts=constrain((int)roundf(mapControl(p[3],1.f,4.f)),1,4);
+      // Every thread lies beneath every pearl, the oldest ghosts lowest.
+      Point3 pearls[4][13];
       for(int ghost=ghosts-1;ghost>=0;ghost--){
-        const float gt=t-ghost*.035f;ScreenPoint previous={0,0,0};
+        const float gt=t-ghost*.035f;
         for(int i=0;i<voices;i++){
           const float k=i/(float)max(1,voices-1),phase=gt*(1.f+i*.1618f)*2*PI+i*.55f;
           const float rr=radius*(.18f+.82f*k);
-          const ScreenPoint q={cx+fastCos(phase)*rr+fastSin(phase*.381966f+gt*1.7f)*1.6f,
+          const Point3 q=pearls[ghost][i]={cx+fastCos(phase)*rr+fastSin(phase*.381966f+gt*1.7f)*1.6f,
                           cy+fastSin(phase*1.618034f)*rr*.72f+fastCos(phase*.5f)*1.4f,0};
-          put((int)roundf(q.x),(int)roundf(q.y),i/(float)voices+t*.01f,
-              (1.f-ghost/(float)(ghosts+1))*.92f);
-          if(i)drawLine(previous,q,(i-1)/(float)voices,i/(float)voices,.24f/(ghost+1));
-          previous=q;
+          if(i)drawLine(pearls[ghost][i-1],q,(i-1)/(float)voices,i/(float)voices,.24f/(ghost+1));
         }
-      }break;
+      }
+      for(int ghost=ghosts-1;ghost>=0;ghost--)for(int i=0;i<voices;i++)
+        put((int)roundf(pearls[ghost][i].x),(int)roundf(pearls[ghost][i].y),i/(float)voices+t*.01f,
+            (1.f-ghost/(float)(ghosts+1))*.92f);
+      break;
     }
     default: break;
   }

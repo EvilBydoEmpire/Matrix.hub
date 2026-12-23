@@ -42,8 +42,7 @@ int main() {
   for (int e = 0; e < 16; e++) assert(Palettes::offered(Palettes::forPattern(e, 0)));
   for (int v = 0; v < PATTERNFLOW_PATTERN_COUNT; v++) assert(Palettes::offered(Palettes::forPattern(16, v)));
   // The active gallery uses named palettes by default; Original stays a choice.
-  for (int i = 0; i < CORE_PATTERN_COUNT; i++) assert(Palettes::forPattern(CORE_PATTERN_IDS[i], 0) != Palettes::Original);
-  for (int i = 0; i < COLLECTION_PATTERN_COUNT; i++) assert(Palettes::forPattern(16, COLLECTION_PATTERN_IDS[i]) != Palettes::Original);
+  for (int id : GALLERY) assert(Palettes::forPattern(patternEngine(id), patternVariant(id)) != Palettes::Original);
   assert(Palettes::forPattern(16, -1) == 0 && Palettes::forPattern(16, 999) == 0 && Palettes::forPattern(99, 0) == 0);
   return 0;
 }

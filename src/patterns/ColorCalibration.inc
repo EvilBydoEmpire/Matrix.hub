@@ -1,5 +1,4 @@
 // White balance, applied to every pattern, and a test chart to judge it.
-#include "../platform/ColorCalibration.h"
 #if defined(MATRIX_PROFILE_WS2812)
 // WS2812B green and blue outshine sRGB's at equal drive, so yellows read lime and
 // whites cool; this correction makes the palettes look as designed.

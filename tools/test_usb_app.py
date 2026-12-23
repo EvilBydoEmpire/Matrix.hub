@@ -83,6 +83,12 @@ class BridgeRoutesTest(unittest.TestCase):
         bridge.AppHandler.do_GET(handler)
         self.assertEqual(sent, [(200, 'text/html; charset=utf-8', build_web.bundle('index.html').encode('utf-8'))])
 
+    def test_icon_matches_the_firmware_route(self):
+        sent = []
+        handler = types.SimpleNamespace(path='/apple-touch-icon.png', send_bytes=lambda status, kind, data: sent.append((status, kind, data)))
+        bridge.AppHandler.do_GET(handler)
+        self.assertEqual(sent, [(200, 'image/png', build_web.TOUCH_ICON.read_bytes())])
+
 
 class WifiResetTest(unittest.TestCase):
     def reset_response(self, response):

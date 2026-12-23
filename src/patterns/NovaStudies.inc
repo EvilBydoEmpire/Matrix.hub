@@ -10,14 +10,14 @@ NovaVertex novaRotate(NovaVertex v,float sx,float cx,float sy,float cy){
  float y=v.y*cx-v.z*sx,z=v.y*sx+v.z*cx;
  return {v.x*cy+z*sy,y,z*cy-v.x*sy};
 }
-RemixPoint novaProject(NovaVertex v,float W,float H){
+CanvasPoint novaProject(NovaVertex v,float W,float H){
  float perspective=2.8f/(3.3f+v.z);
  return {(W-1)*.5f+v.x*H*.42f*perspective,(H-1)*.5f+v.y*H*.42f*perspective};
 }
 void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p[4],
  const uint16_t pal[256],PatternflowPixelWriter writer,void* context){
  if(!claimCanvas(id+300,W,H,[]{novaPhase=0;}))return;
- memset(remixPixels,0,W*H*sizeof(uint16_t));
+ memset(canvas,0,W*H*sizeof(uint16_t));
  const float step=dt*mapControl(p[0],.08f,1.7f);
  remixClock+=step;
  const float t=remixClock,S=min(W,H)/64.f,ih=1.f/H,cx=(W-1)*.5f,cy=(H-1)*.5f;
@@ -37,7 +37,7 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
     float hue=horizontal?b*.087f+.48f:a*.071f+.04f;
     // Underpasses darken, so the weave reads as depth.
     if(min(du,dv)<1.f)shade*=.8f+.2f*satin;
-    remixPixels[y*W+x]=paletteColorAt(pal,hue,shade);
+    canvas[y*W+x]=paletteColorAt(pal,hue,shade);
    }
   }break;
  }
@@ -60,17 +60,17 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
    float reflected=.5f+.5f*fastSin(normal*9.f+field*.14f-t*.32f);
    float shine=reflected*reflected;shine*=shine;
    float light=surface*(.17f+rim*.4f+metal*shine*.42f);
-   remixPixels[y*W+x]=paletteColorAt(pal,.55f+normal*.29f+rim*.15f,light);
+   canvas[y*W+x]=paletteColorAt(pal,.55f+normal*.29f+rim*.15f,light);
   }break;
  }
  case 2:{ // Accretion: tilted orbital filaments, black core, lensed back rim.
   const float tilt=mapControl(p[1],.12f,.7f),core=mapControl(p[2],.08f,.23f)*H,storm=unit(p[3]);
   for(int i=0;i<45;i++){int x=hashUnit(i+41)*W,y=hashUnit(i+817)*H;
-   remixInk(x,y,pal[185],.15f+.18f*fastSin(t*.35f+i));}
+   canvasInk(x,y,pal[185],.15f+.18f*fastSin(t*.35f+i));}
   // Far half first. The central silhouette occludes it; near half follows.
   for(int side=0;side<2;side++){
    if(side==1)for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-    float dx=x-cx,dy=y-cy;if(dx*dx+dy*dy<core*core)remixPixels[y*W+x]=0;}
+    float dx=x-cx,dy=y-cy;if(dx*dx+dy*dy<core*core)canvas[y*W+x]=0;}
    for(int ring=0;ring<7;ring++){
     float radius=core+(.04f+ring*.027f)*H;
     uint16_t color=pal[phaseByte(ring*20.f+8.f)];
@@ -81,12 +81,12 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
      if(!side)y-=fastSin(a-PI)*H*.22f*(1.f-ring/8.f);
      float streak=.5f+.5f*fastSin(phase*4.f+ring*.8f);
      float power=(.34f+.6f*streak*streak)*(ca*.22f+.78f);
-     remixPoint(x,y,color,power*1.7f);
+     canvasPoint(x,y,color,power*1.7f);
     }
    }
   }
   // A thin photon ring around the core.
-  for(int j=0;j<100;j++){float a=j*(2.f*PI/100.f);remixPoint(cx+smoothCos(a)*core,cy+smoothSin(a)*core,pal[32],.7f);}
+  for(int j=0;j<100;j++){float a=j*(2.f*PI/100.f);canvasPoint(cx+smoothCos(a)*core,cy+smoothSin(a)*core,pal[32],.7f);}
   break;
  }
  case 3:{ // Origami: individual hinged planes in a tumbling perspective grid.
@@ -95,7 +95,7 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
   const float sx=smoothSin(.48f+turn*smoothSin(t*.21f)),rx=smoothCos(.48f+turn*smoothSin(t*.21f));
   novaPhase+=step*.22f*turn;
   const float sy=smoothSin(novaPhase),ry=smoothCos(novaPhase);
-  struct Face{RemixPoint v[4];float z;uint16_t color;};Face faces[36];int n=0;
+  struct Face{CanvasPoint v[4];float z;uint16_t color;};Face faces[36];int n=0;
   for(int y=0;y<grid;y++)for(int x=0;x<grid;x++){
    float X=(x-(grid-1)*.5f)*2.2f/grid,Y=(y-(grid-1)*.5f)*2.2f/grid;
    float angle=fold*smoothSin(t*1.1f+x*.8f+y*.57f),sn=smoothSin(angle),cs=smoothCos(angle);
@@ -109,8 +109,8 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
   }
   // Stable back-to-front ordering prevents incorrectly overlapping facets.
   for(int i=1;i<n;i++){Face f=faces[i];int j=i;while(j&&faces[j-1].z<f.z){faces[j]=faces[j-1];j--;}faces[j]=f;}
-  for(int i=0;i<n;i++){remixQuad(faces[i].v,faces[i].color);
-   remixLine(faces[i].v[0],faces[i].v[1],pal[35],.55f,max(.5f,S*.65f));}
+  for(int i=0;i<n;i++){canvasQuad(faces[i].v,faces[i].color);
+   canvasLine(faces[i].v[0],faces[i].v[1],pal[35],.55f,max(.5f,S*.65f));}
   break;
  }
  case 4:{ // Signal Orchard: discrete branching circuitry with travelling packets.
@@ -127,20 +127,20 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
     for(int side=0;side<2;side++){
      uint32_t seed=b.seed*1664525U+1013904223U+side*131U;
      float dx=(side?1.f:-1.f)*length*(.25f+hashUnit(seed)*.6f);
-     RemixPoint start={b.x,b.y},elbow={b.x,b.y-length*.46f},end={b.x+dx,b.y-length};
+     CanvasPoint start={b.x,b.y},elbow={b.x,b.y-length*.46f},end={b.x+dx,b.y-length};
      uint16_t color=pal[phaseByte(tree*33.f+b.level*25.f)];
      float light=(.12f+.2f*growth)*growth;
      if(growth>0){
       float first=min(1.f,growth/.46f),second=clamp01((growth-.46f)/.54f);
-      remixLine(start,{start.x+(elbow.x-start.x)*first,start.y+(elbow.y-start.y)*first},color,light);
-      if(second>0)remixLine(elbow,{elbow.x+(end.x-elbow.x)*second,elbow.y+(end.y-elbow.y)*second},color,light);
+      canvasLine(start,{start.x+(elbow.x-start.x)*first,start.y+(elbow.y-start.y)*first},color,light);
+      if(second>0)canvasLine(elbow,{elbow.x+(end.x-elbow.x)*second,elbow.y+(end.y-elbow.y)*second},color,light);
      }
      // The impulse travels along both segments, leaving a short analytic tail.
      for(int tail=0;tail<4;tail++){
       float f=wave-tail*.027f;if(f<0||f>growth)continue;
-      RemixPoint a=f<.46f?start:elbow,z=f<.46f?elbow:end;
+      CanvasPoint a=f<.46f?start:elbow,z=f<.46f?elbow:end;
       float u=f<.46f?f/.46f:(f-.46f)/.54f;
-      remixPoint(a.x+(z.x-a.x)*u,a.y+(z.y-a.y)*u,color,(1-tail*.23f)*growth*(.6f+surge));
+      canvasPoint(a.x+(z.x-a.x)*u,a.y+(z.y-a.y)*u,color,(1-tail*.23f)*growth*(.6f+surge));
      }
      if(used<127)nodes[used++]={end.x,end.y,b.level+1,seed};
     }
@@ -167,8 +167,8 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
      float squareRadius=fastSqrt(k)/max(.0001f,max(fabsf(dx),fabsf(dy)));
      x=cx+dx*squareRadius*cx;y=cy+dy*squareRadius*cy;
     }
-    remixPoint(x,y,color,(1.f-e/float(echoes))*.95f);
-    remixPoint(2.f*cx-x,2.f*cy-y,pal[phaseByte(k*205.f+32)],(1.f-e/float(echoes))*.65f);
+    canvasPoint(x,y,color,(1.f-e/float(echoes))*.95f);
+    canvasPoint(2.f*cx-x,2.f*cy-y,pal[phaseByte(k*205.f+32)],(1.f-e/float(echoes))*.65f);
    }
   }break;
  }
@@ -183,8 +183,8 @@ void renderNovaPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p
    NovaVertex bottom=novaRotate({smoothCos(a+phase)*.78f,.7f,smoothSin(a+phase)*.78f},sx,rx,sy,ry);
    float light=.35f+.6f*clamp01(.6f-(top.z+bottom.z)*.3f);
    uint16_t color=pal[phaseByte(i*190.f/lines)];
-   remixLine(novaProject(top,W,H),novaProject(bottom,W,H),color,light,max(.6f,.82f*S));
-   remixPoint(novaProject(top,W,H).x,novaProject(top,W,H).y,color,.9f);
+   canvasLine(novaProject(top,W,H),novaProject(bottom,W,H),color,light,max(.6f,.82f*S));
+   canvasPoint(novaProject(top,W,H).x,novaProject(top,W,H).y,color,.9f);
   }break;
  }
  }

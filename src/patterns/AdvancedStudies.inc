@@ -18,7 +18,7 @@ void spawnAdvancedRipple(uint16_t W,uint16_t H){
   r.radius=0;r.life=255;r.hue=64+(uint8_t)(randomUnit(rippleSeed)*10.f);break;
  }
 }
-void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p[4],
+void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8_t p[],
  const uint16_t pal[256],PatternflowPixelWriter writer,void* context){
  if(!claimCanvas(id+200,W,H,resetAdvancedPattern))return;
  if(id==2&&!rippleTrail){
@@ -29,7 +29,7 @@ void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8
  const float S=min(W,H)/64.f;
  remixClock+=dt*mapControl(p[id==0?1:0],.1f,3.3f);
  const float t=remixClock;
- memset(remixPixels,0,W*H*sizeof(uint16_t));
+ memset(canvas,0,W*H*sizeof(uint16_t));
  if(id==0){ // Abyssal Vortex: dashed concentric strands braid around two living cores.
   // Rings keep at least two pixels between them, and fewer fit smaller panels.
   const int rings=scaledCount(p[0],6,20,3,min(W,H)/64.f);
@@ -59,15 +59,14 @@ void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8
      float x=ox+ux*r+s3[j]*braid*2.f*S,y=oy+uy*r*.92f+s2[j]*2.f*S;
      float packet=.5f+.5f*smoothSin(j*.147f+k*11.f-t*2.1f*dir);
      float light=.64f+.36f*packet*packet;
-     remixPoint(x,y,color,light*1.65f);
+     canvasPoint(x,y,color,light*1.65f);
      // Bright packets add a short tangent glint beside their dash.
-     if(packet>.82f&&braid>.05f)remixPoint(x-uy*.7f*S,y+ux*.7f*S,color,braid*.75f);
+     if(packet>.82f&&braid>.05f)canvasPoint(x-uy*.7f*S,y+ux*.7f*S,color,braid*.75f);
     }
    }
   }
  }else if(id==1){ // Interference: Warped Checkerboard's one-pixel lattice under three wave lenses.
-  // Match the native engine's DISPLAY_SCALE=2 at 64 px: wavelength 5 and
-  // distortion 4 become 10 px and 8 px.
+  // As the native engine draws them at 64 pixels: twice the control's size.
   float wavelength=mapControl(p[1],2.5f,13.f)*2.f*S;
   float distortion=mapControl(p[2],.5f,9.f)*2.f*S,interference=unit(p[3]);
   float row[64],column[64];
@@ -90,20 +89,22 @@ void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8
    float sheen=.75f+.25f*fastSin(r*.075f/S-t*.6f+secondary);
    // Rings sweep from the palette's body through its highlight to its accent.
    float hue=.47f+.25f*fastSin(t*.22f+r*.075f/S)+lens*.045f;
-   remixPixels[y*W+x]=paletteColorAt(pal,hue,light*sheen);
+   canvas[y*W+x]=paletteColorAt(pal,hue,light*sheen);
   }
  }else if(id==2){
   // Fixed virtual 60 Hz retains the supplied sketch's spawn/fade behaviour at
   // 30/60/120 FPS. Fractional carry avoids rounding the life decay per frame.
+  // Speed sets that clock, from a tenth to three times the sketch's, so a slower
+  // ring still grows as wide and glows through the same share of its life.
+  const float speedShare=unit(p[4]),rate=60.f*(.1f+.7f*speedShare+2.2f*speedShare*speedShare);
   // Radii scale from the source's 22px matrix; all five rings can cross 64px.
   const float scale=min(W,H)/22.f,u=unit(p[0]);
   const float speed=(.008f+.212f*u*u)*scale,thick=mapControl(p[1],.5f,4.2f)*scale;
   const int density=1+p[2]*11/100,decay=1+p[3]*9/100;
   const float maxRadius=mapControl(p[3],36.f,18.f)*scale;
   const uint32_t fade=256-(1+p[3]*47/100);
-  // Brightness is already baked into pal. Additive trails must not bypass it.
   const TrailCap cap=trailCap(pal);
-  for(int tick=fixedSteps(rippleCarry,dt,60);tick>0;tick--){
+  for(int tick=fixedSteps(rippleCarry,dt,rate);tick>0;tick--){
    trailFade(rippleTrail,W*H*3,fade);
    if(randomUnit(rippleSeed)*255.f<density)spawnAdvancedRipple(W,H);
    for(auto&r:advancedRipples)if(r.life>0){
@@ -122,7 +123,7 @@ void renderAdvancedPattern(uint8_t id,uint16_t W,uint16_t H,float dt,const uint8
     }
    }
   }
-  for(int i=0;i<W*H;i++)remixPixels[i]=trailColor(rippleTrail+i*3,cap);
+  for(int i=0;i<W*H;i++)canvas[i]=trailColor(rippleTrail+i*3,cap);
  }
  flushCanvas(writer,context);
 }

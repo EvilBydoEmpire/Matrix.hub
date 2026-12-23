@@ -8,11 +8,6 @@
 #include "Rgb565.h"
 
 namespace {
-#if defined(MATRIX_PROFILE_WS2812) && defined(WS2812_MATRIX_WIDTH) && defined(WS2812_MATRIX_HEIGHT)
-constexpr int MAX_PIXELS = WS2812_MATRIX_WIDTH * WS2812_MATRIX_HEIGHT;
-#else
-constexpr int MAX_PIXELS = 64 * 64;
-#endif
 constexpr int MAX_SNAKE_SEGMENTS = 512;
 const uint8_t BAYER_8X8[64] = {
    0,48,12,60, 3,51,15,63,
@@ -40,8 +35,7 @@ float enginePhase[3] = {};
 float squarePhase[20] = {};
 
 uint32_t seed = 1;
-inline uint32_t nextRandom() { return seed = seed * 1664525UL + 1013904223UL; }
-inline int randomBelow(int n) { return n > 0 ? int((nextRandom() >> 8) % uint32_t(n)) : 0; }
+inline int randomBelow(int n) { return n > 0 ? int((nextRandom(seed) >> 8) % uint32_t(n)) : 0; }
 inline int randomBetween(int low, int high) { return low + randomBelow(high - low); }
 
 struct Star { float x, y, z; };
@@ -54,8 +48,6 @@ void placeStar(Star& star) {
 uint8_t avalancheGrid[MAX_PIXELS] = {};
 float avalancheTimeSinceUpdate = 0;
 bool avalancheWhitePhase = true;
-
-float flowSphereTime = 0.0f;
 
 int8_t snakeX[MAX_SNAKE_SEGMENTS] = {};
 int8_t snakeY[MAX_SNAKE_SEGMENTS] = {};
@@ -169,7 +161,6 @@ void NativeEngines::reset() {
   memset(avalancheGrid, 0, sizeof(avalancheGrid));
   avalancheTimeSinceUpdate = 0;
   avalancheWhitePhase = true;
-  flowSphereTime = 0.0f;
   snakeLength = 0;
   seed = 1;
   starsPlaced = false;
@@ -494,7 +485,7 @@ void NativeEngines::render(int engine, uint16_t width, uint16_t height, float de
 
     case FLOW_SPHERE: {
       const FlowSphereParams& fsParams = *static_cast<const FlowSphereParams*>(controls);
-      flowSphereTime += deltaTime * constrain(fsParams.speed, 0.05f, 6.0f);
+      const float time = (enginePhase[0] += deltaTime * constrain(fsParams.speed, 0.05f, 6.0f));
       // Radius is in 64-pixel units, so the sphere fills every panel alike.
       const float radius = constrain(fsParams.radius, 14.0f, 31.0f) * W / 64.0f;
       const float inverseRadius = 1.0f / radius;
@@ -502,7 +493,7 @@ void NativeEngines::render(int engine, uint16_t width, uint16_t height, float de
       const float density = constrain(fsParams.density, 0.1f, 1.0f);
       // Filaments thin as density falls, down to a sparse few at its minimum.
       const float threshold = 0.5f + (0.8f - density) * (density < 0.8f ? 0.6f : 1.05f);
-      const float rotation = flowSphereTime * 0.19f;
+      const float rotation = time * 0.19f;
       const float sinRotation = fastSin(rotation);
       const float cosRotation = fastCos(rotation);
 
@@ -519,11 +510,11 @@ void NativeEngines::render(int engine, uint16_t width, uint16_t height, float de
           const float rx = nx * cosRotation + nz * sinRotation;
           const float rz = nz * cosRotation - nx * sinRotation;
           const float curlA = fastSin((rx * 4.1f + ny * 2.3f) * scale +
-                                      flowSphereTime * 1.7f);
+                                      time * 1.7f);
           const float curlB = fastSin((ny * 3.7f - rz * 2.9f) * scale -
-                                      flowSphereTime * 1.31f + curlA * 1.8f);
+                                      time * 1.31f + curlA * 1.8f);
           const float curlC = fastSin((rz * 4.6f + rx * 1.9f) * scale +
-                                      flowSphereTime * 0.93f - curlB * 1.4f);
+                                      time * 0.93f - curlB * 1.4f);
           const float ridge = fabsf(curlA * 0.48f + curlB * 0.34f +
                                     curlC * 0.28f);
           if (ridge < threshold) continue;
@@ -533,7 +524,7 @@ void NativeEngines::render(int engine, uint16_t width, uint16_t height, float de
                                         0.12f, 1.0f);
           const float palettePosition = 0.5f + 0.20f * curlA +
                                         0.17f * curlB + 0.13f * ny +
-                                        flowSphereTime * 0.018f;
+                                        time * 0.018f;
           put(x, y, paletteColorAt(palette, palettePosition, edge * light));
         }
       }

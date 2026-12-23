@@ -26,14 +26,14 @@ function makeSlider(parent,p,current,anim,format=String){
  show(current);
  return box;
 }
-// Edits name the pattern they were made for; the firmware rejects them once another plays.
+// Edits and resets name the pattern they were made for; the firmware rejects them once another plays.
 function sendParam(anim,variant,name,value){return command('setParam',{paramName:name,value,expectedPattern:anim,expectedVariant:variant})}
 // A palette shows as its four stops, block by block.
 function blocks(stops){return stops?`linear-gradient(90deg,${stops.map((stop,i)=>`${stop} ${i*25}% ${i*25+25}%`).join(',')})`:'none'}
 // The active palette shows this pattern's own stops; Original shows its authored colours.
 function paletteStops(id){
  if(id===Number(state.params.palette))return [0,1,2,3].map(i=>state.params['color'+i]);
- return id===7?state.params.original||null:palettes.find(p=>p[0]===id)?.[2]||null;
+ return id===7?state.params.original:palettes.find(p=>p[0]===id)?.[2]||null;
 }
 function renderColorControls(){
  const anim=state.currentPattern,variant=state.params.variant||0,root=$('colorControls'),current=Number(state.params.palette);
@@ -63,7 +63,7 @@ function formatDuration(s){
  const minutes=Math.round(s/60);return Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' min':'');
 }
 function renderPlayMode(){
- const cycling=Boolean(state.autoCycleEnabled),seconds=Number(state.cycleInterval)||300,select=$('cycleInterval');
+ const cycling=Boolean(state.autoCycleEnabled),seconds=state.cycleInterval,select=$('cycleInterval');
  $('cycling').checked=cycling;select.hidden=!cycling;
  if(document.activeElement!==select){
   select.replaceChildren(...[...new Set([...cycleChoices,seconds])].sort((a,b)=>a-b).map(s=>{const option=element('option','','every '+formatDuration(s));option.value=s;return option}));
@@ -72,4 +72,4 @@ function renderPlayMode(){
 }
 function setCycling(on){return command('setAutoCycle',{value:on})}
 function setCycleInterval(value){return command('setCycleInterval',{value:Number(value)})}
-async function resetPattern(button){if(confirmOnButton(button,'Confirm reset',selectedGalleryKey()))await command('resetPattern')}
+async function resetPattern(button){if(confirmOnButton(button,'Confirm reset',selectedGalleryKey()))await command('resetPattern',{expectedPattern:state.currentPattern,expectedVariant:state.params.variant||0})}

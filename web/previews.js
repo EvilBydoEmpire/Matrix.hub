@@ -5,10 +5,10 @@ previewAtlas.onload=()=>{previewRetry=5000;posterFrames=findPosterFrames();previ
 let previewRetry=5000;
 previewAtlas.onerror=()=>{const key=previewAtlasKey;previewAtlasKey=null;setTimeout(()=>{if(previewAtlasKey===null)loadPreviewAtlas(key)},previewRetry);previewRetry=Math.min(previewRetry*2,60000)};
 function loadPreviewAtlas(key){if(key===previewAtlasKey)return;previewAtlasKey=key;previewAtlasReady=false;previewAtlas.src='/preview-atlas.png?v='+key}
-function previewSize(){return [state?.previewWidth||28,state?.previewHeight||28]}
+function previewSize(){return [state.previewWidth,state.previewHeight]}
 // A pattern's poster is its brightest recorded frame; some begin dark.
 function findPosterFrames(){
- const [pw,ph]=previewSize(),frames=state?.previewFrames||24,width=previewAtlas.width,height=previewAtlas.height;
+ const [pw,ph]=previewSize(),frames=state.previewFrames,width=previewAtlas.width,height=previewAtlas.height;
  try{
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(previewAtlas,0,0);

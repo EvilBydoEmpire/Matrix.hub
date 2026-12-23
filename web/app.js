@@ -3,7 +3,7 @@ let view='playing',lastView='playing';
 function go(next){location.hash=next}
 function showView(){
  const next=location.hash.slice(1),previous=view;view=['library','device'].includes(next)?next:'playing';if(view!=='device')lastView=view;
- if(view!==previous)window.scrollTo(0,0);
+ if(view!==previous){window.scrollTo(0,0);$('app').scrollTop=0}
  document.body.dataset.view=view;$('deviceButton').textContent=view==='device'?'Done':'Device';
  for(const tab of document.querySelectorAll('.tabs button'))tab.setAttribute('aria-current',tab.dataset.view===view?'page':'false');
  if(view==='device')refreshDiagnostics();
@@ -17,7 +17,7 @@ function updateActivePattern(){
  if(canvas.dataset.preview!==String(item.previewIndex)){canvas.dataset.preview=item.previewIndex;canvas.setAttribute('aria-label',item.name);setAnimated(canvas,true)}
 }
 function render(forceControls=false){
- $('deviceTitle').textContent=document.title=state.deviceName||'Matrix';
+ $('deviceTitle').textContent=document.title=state.deviceName;
  updateActivePattern();renderPatternGallery();renderPlayMode();
  const key=selectedGalleryKey(),editing=pointerEditing||Object.keys(timers).length||document.activeElement?.closest?.('.control');
  if(forceControls||!editing||renderedPatternKey!==key){

@@ -6,7 +6,6 @@
 #include <hal/gpio_ll.h>
 #include <esp_rom_gpio.h>
 #include <soc/gpio_sig_map.h>
-#include <soc/lcd_cam_struct.h>
 #include "PanelOrientation.h"
 
 // MatrixPortal S3 driving a 64x64 HUB75 panel through the I2S DMA driver.
@@ -27,9 +26,6 @@ class DmaMatrix : public GFXcanvas16 {
   }
  public:
   DmaMatrix():GFXcanvas16(64,64){}
-  static uint16_t color565(uint8_t r,uint8_t g,uint8_t b){
-    return ((r&0xf8)<<8)|((g&0xfc)<<3)|(b>>3);
-  }
   bool begin(){
     static_assert(S3_LCD_DIV_NUM==8,"The panel is tuned for the 20 MHz divider");
     blank();if(!getBuffer())return false;
@@ -84,7 +80,5 @@ class DmaMatrix : public GFXcanvas16 {
     int16_t count=0;pcnt_get_counter_value(PCNT_UNIT_0,&count);
     pcnt_counter_clear(PCNT_UNIT_0);return count>0?count:0;
   }
-  float clockMHz() const{return panel_?160.f/LCD_CAM.lcd_clock.lcd_clkm_div_num:0;}
-  bool counterReady() const{return counterReady_;}
 };
 #endif

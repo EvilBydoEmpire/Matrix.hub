@@ -64,7 +64,7 @@ void renderPongWars(uint16_t W,uint16_t H,float dt,const uint8_t p[4],
  for(int tick=fixedSteps(pongCarry,dt,240);tick>0;tick--)stepPongWars(speed,radius,chaos);
  const uint16_t territory[2]={pal[0],pal[128]};
  int columns[64];for(int x=0;x<W;x++)columns[x]=x*grid/W;
- for(int y=0;y<H;y++){int row=y*grid/H;for(int x=0;x<W;x++)remixPixels[y*W+x]=territory[pongOwner(columns[x],row)];}
+ for(int y=0;y<H;y++){int row=y*grid/H;for(int x=0;x<W;x++)canvas[y*W+x]=territory[pongOwner(columns[x],row)];}
  for(int team=0;team<2;team++){
   // Opposite-colour balls on each home territory, as in the reference; source-over
   // blending keeps the dark ball visible.
@@ -72,7 +72,7 @@ void renderPongWars(uint16_t W,uint16_t H,float dt,const uint8_t p[4],
   uint16_t color=pal[team?64:192];
   for(int py=max(0,floorInt(y-r-.5f));py<=min(int(H)-1,int(ceilf(y+r+.5f)));py++)
    for(int px=max(0,floorInt(x-r-.5f));px<=min(int(W)-1,int(ceilf(x+r+.5f)));px++)
-    remixOver(px,py,color,clamp01(r+.5f-fastHypot(px-x,py-y)));
+    canvasOver(px,py,color,clamp01(r+.5f-fastHypot(px-x,py-y)));
  }
  flushCanvas(writer,context);
 }

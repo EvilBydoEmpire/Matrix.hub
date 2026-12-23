@@ -5,7 +5,6 @@ import http.client
 import json
 import logging
 import re
-import shutil
 import subprocess
 import time
 import urllib.request
@@ -87,16 +86,15 @@ def main():
     if args.action == 'inspect':
         return
     pio = ROOT / '.venv/bin/pio'
-    executable = str(pio) if pio.exists() else shutil.which('pio')
-    if not executable:
+    if not pio.exists():
         raise RuntimeError('PlatformIO is missing; set it up as README.md describes')
     env = PROFILES[args.profile][1]
     # The OTA environments want their target even to build, or PlatformIO prints a spurious error.
-    subprocess.run([executable, 'run', '-e', env, '--upload-port', args.host], cwd=ROOT, check=True)
+    subprocess.run([pio, 'run', '-e', env, '--upload-port', args.host], cwd=ROOT, check=True)
     state, diagnostics = read_device(args.host)
     validate(args.profile, state, diagnostics)
     read_at = time.monotonic()
-    subprocess.run([executable, 'run', '-e', env, '-t', 'upload', '--upload-port', args.host], cwd=ROOT, check=True)
+    subprocess.run([pio, 'run', '-e', env, '-t', 'upload', '--upload-port', args.host], cwd=ROOT, check=True)
     host = state.get('ip') or args.host
     final = await_restart(args.profile, host, diagnostics['uptimeMs'], read_at)
     confirm_firmware(final, commit())

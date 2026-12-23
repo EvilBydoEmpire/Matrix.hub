@@ -23,6 +23,8 @@ void ensureFastMath();
 #define IRAM_ATTR
 #endif
 
+inline uint32_t nextRandom(uint32_t& state) { return state = state * 1664525UL + 1013904223UL; }
+
 PIXEL_INLINE inline int floorInt(float value) { const int n = (int)value; return n - (value < n); }
 // The nearest integer, halves away from zero as roundf rounds them.
 PIXEL_INLINE inline int roundInt(float value) { return value < 0.f ? -floorInt(.5f - value) : floorInt(value + .5f); }

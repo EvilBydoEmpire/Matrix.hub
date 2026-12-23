@@ -23,8 +23,8 @@ struct Store {
   bool remove(const char* key){return blobs.erase(key)==1;}
 };
 int main(){
-  assert(patternId(14,0)==14&&patternId(16,47)==63&&PATTERN_ID_COUNT==84);
-  assert(!strcmp(PatternStore::Key(14).text,"p14")&&!strcmp(PatternStore::Key(PATTERN_ID_COUNT-1).text,"p83"));
+  assert(patternId(14,0)==14&&patternId(16,47)==63&&PATTERN_ID_COUNT==16+PATTERNFLOW_PATTERN_COUNT);
+  assert(!strcmp(PatternStore::Key(14).text,"p14")&&!strcmp(PatternStore::Key(254).text,"p254")&&PATTERN_ID_COUNT<=255);
   Store store;const uint8_t record[]={1,2,3,4,5};uint8_t read[sizeof(record)]{};
   assert(!PatternStore::read(store,14,read,sizeof(read)));  // Without a record a pattern plays its defaults.
   assert(PatternStore::write(store,14,record,sizeof(record)));

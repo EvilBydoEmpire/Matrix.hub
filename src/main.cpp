@@ -7,7 +7,7 @@
 #include <Adafruit_NeoMatrix.h>
 #include <Adafruit_NeoPixel.h>
 #else
-#include "platform/DmaMatrix.h"
+#include "platform/Hub75Backend.h"
 #endif
 #include <Adafruit_GFX.h>
 #include <ArduinoJson.h>
@@ -23,13 +23,9 @@
 #include <nvs.h>
 #include <time.h>
 
-#if !defined(MATRIX_PROFILE_WS2812)
-#include "platform/Hub75Backend.h"
-#endif
 #include "platform/LedEncoder.h"
 #include "platform/PreferenceWrites.h"
 #include "platform/SerialLineBuffer.h"
-#include "patterns/ArtDirection.h"
 #include "patterns/FastMath.h"
 #include "patterns/NativeEngines.h"
 #include "patterns/Palettes.h"
@@ -75,12 +71,9 @@ const char* DISPLAY_BACKEND_NAME = "ws2812";
 class PlatformNeoMatrix : public Adafruit_NeoMatrix {
  public:
   using Adafruit_NeoMatrix::Adafruit_NeoMatrix;
-  uint16_t color565(uint8_t red, uint8_t green, uint8_t blue) const {
-    return Color(red, green, blue);
-  }
-  // Stores 0xRRGGBB in an LED's bytes, in the strip's colour order. NeoPixel
-  // brightness stays at 255, so nothing scales it. Like setPixelColor, it skips
-  // LEDs the strip lacks, all of them when its buffer could not be allocated.
+  // Stores 0xRRGGBB in an LED's bytes, in the strip's colour order. Like
+  // setPixelColor, it skips LEDs the strip lacks, all of them when its buffer
+  // could not be allocated.
   void setLed(uint16_t index, uint32_t color) {
     if (index >= numLEDs) return;
     uint8_t* led = pixels + 3 * index;
@@ -186,7 +179,8 @@ uint8_t transitionPhase = 0; // 0 idle, 1 fading out, 2 fading in
 unsigned long transitionStartedMs = 0;
 bool transitionAdvances = false;  // Cycling to the next pattern, or renewing this one.
 // Pattern clocks are floats, so a pattern that has played for an hour restarts
-// behind the transition before rounding can make its motion stutter.
+// behind the transition before rounding can make its motion stutter, unless it
+// plays continuously.
 constexpr unsigned long PATTERN_RENEWAL_MS = 3600000UL;
 unsigned long patternStartedMs = 0;
 constexpr uint16_t TRANSITION_FADE_OUT_MS = 900;
@@ -197,14 +191,14 @@ const int NUM_ANIMATIONS = PATTERNFLOW_COLLECTION + 1;
 const char* animationNames[NUM_ANIMATIONS] = {
   "Starfield", "Warped Checkerboard", nullptr, "Moiré Lines", nullptr,
   "Shockwave", "Warp Corridors", "Pixel Avalanche", nullptr, "Bayer Flow", nullptr,
-  "Snake", "Squares", nullptr, "Flow Sphere", nullptr, nullptr
+  "Snake", "Square Tunnel", nullptr, "Flow Sphere", nullptr, nullptr
 };
 
 Animation currentAnimation = STARFIELD;
 // One device-wide brightness, 0..15; low by default.
 uint8_t deviceBrightness = 3;
 unsigned long lastAnimationChangeTime = 0;
-struct PatternflowCollectionParams { uint8_t variant, control[4]; };
+struct PatternflowCollectionParams { uint8_t variant, control[PATTERNFLOW_CONTROLS]; };
 // Saturation scales the palette's colourfulness, 100 as designed.
 struct ColorParams              { uint16_t saturation; uint8_t palette; };
 StarfieldParams sfParams;
@@ -264,6 +258,7 @@ UsbSerialBuffer usbSerial;
 void setupWebServer();
 void loadSettings();
 void resumeLastPattern();
+int currentPatternId();
 void playPattern(int engine, int variant);
 void restartPattern();
 void flushConfig();
@@ -273,7 +268,6 @@ void drawPatternPixel(void*, int16_t x, int16_t y, uint16_t color);
 float colorScale(int brightness);
 uint16_t makeColor(float hue, float saturation, float value, int brightness);
 void ensurePaletteTable(int brightness);
-uint16_t makePaletteColor(float position, int brightness, const ColorParams& controls);
 size_t engineControls(int engine, void*& controls);
 void startWifi();
 void startAccessPoint();
@@ -284,7 +278,6 @@ String processControlCommandJson(const String& body, int& status);
 
 #include "patterns/ColorCalibration.inc"
 #include "patterns/PatternColors.inc"
-#include "patterns/Library.inc"
 
 // Restarts after saving edits that are still waiting to settle.
 void restartDevice() {
@@ -340,8 +333,8 @@ void processUsbSerial() {
 void renderInstallingUpdateFrame() {
   matrix.fillScreen(0);
 #if defined(MATRIX_PROFILE_WS2812)
-  const uint16_t border = matrix.color565(32, 16, 0);
-  const uint16_t activity = matrix.color565(0, 32, 32);
+  const uint16_t border = rgb565(32 / 255.f, 16 / 255.f, 0);
+  const uint16_t activity = rgb565(0, 32 / 255.f, 32 / 255.f);
   matrix.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, border);
   // A two-row shaft on even panels keeps the arrow centred inside the border.
   const int top = (SCREEN_HEIGHT - 1) / 2, bottom = SCREEN_HEIGHT / 2;
@@ -352,7 +345,7 @@ void renderInstallingUpdateFrame() {
 #else
   matrix.setTextWrap(false);
   matrix.setTextSize(1);
-  matrix.setTextColor(matrix.color565(0, 32, 32));
+  matrix.setTextColor(rgb565(0, 32 / 255.f, 32 / 255.f));
   matrix.setCursor(2, 25);
   matrix.print("INSTALLING");
   matrix.setCursor(11, 36);
@@ -396,6 +389,7 @@ void setup() {
   Serial.setTxBufferSize(4096);
 #endif
   Serial.begin(115200);
+  stateRevision = esp_random();  // Each boot counts from elsewhere, so an open page notices a restart it missed.
   delay(100);
   Serial.printf("\n\nMatrix.hub on %s\n", DEVICE_DISPLAY_NAME);
 
@@ -407,11 +401,7 @@ void setup() {
 #if defined(MATRIX_PROFILE_WS2812)
   matrix.begin();
   matrix.setRotation(WS2812_ROTATION);
-  // Keep the pixel buffer at full precision; pattern brightness and scheduled
-  // fades are applied by the shared rendering pipeline.
-  matrix.setBrightness(255);
   learnLedLayout();
-  ledEncoder.begin();
   Serial.printf("WS2812 ready: %dx%d, GPIO %d, rotation %d\n",
                 SCREEN_WIDTH, SCREEN_HEIGHT, WS2812_DATA_PIN,
                 WS2812_ROTATION);
@@ -446,12 +436,11 @@ void setup() {
 const char* playingName() {
   if (testChartShown) return "Test chart";
   return currentAnimation == PATTERNFLOW_COLLECTION
-    ? PATTERNFLOW_METADATA[constrain(pfcParams.variant, 0, PATTERNFLOW_PATTERN_COUNT - 1)].name
+    ? PATTERNFLOW_METADATA[pfcParams.variant].name
     : animationNames[(int)currentAnimation];
 }
 
-void recordRenderedFrame(uint32_t drawUs, uint32_t showUs,
-                         uint32_t frameBudgetUs) {
+void recordRenderedFrame(uint32_t drawUs, uint32_t showUs) {
   const unsigned long nowMs = millis();
   if (performance.windowStartedAtMs == 0) {
     performance.windowStartedAtMs = nowMs;
@@ -466,7 +455,7 @@ void recordRenderedFrame(uint32_t drawUs, uint32_t showUs,
   performance.windowDrawUs += drawUs;
   performance.windowShowUs += showUs;
   performance.windowWorstRenderUs = max(performance.windowWorstRenderUs, renderUs);
-  if (renderUs > frameBudgetUs) performance.windowOverBudgetFrames++;
+  if (renderUs > FRAME_DURATION_US) performance.windowOverBudgetFrames++;
 
   const unsigned long elapsedMs = nowMs - performance.windowStartedAtMs;
   if (elapsedMs < 1000) return;
@@ -479,15 +468,9 @@ void recordRenderedFrame(uint32_t drawUs, uint32_t showUs,
 #else
   performance.panelRefreshHz = matrix.getFrameCount() * 1000.0f / elapsedMs;
 #endif
-  performance.averageRenderUs = performance.windowFrames > 0
-    ? (uint32_t)(performance.windowRenderUs / performance.windowFrames)
-    : 0;
-  performance.averageDrawUs = performance.windowFrames > 0
-    ? (uint32_t)(performance.windowDrawUs / performance.windowFrames)
-    : 0;
-  performance.averageShowUs = performance.windowFrames > 0
-    ? (uint32_t)(performance.windowShowUs / performance.windowFrames)
-    : 0;
+  performance.averageRenderUs = performance.windowRenderUs / performance.windowFrames;
+  performance.averageDrawUs = performance.windowDrawUs / performance.windowFrames;
+  performance.averageShowUs = performance.windowShowUs / performance.windowFrames;
   performance.worstRenderUs = performance.windowWorstRenderUs;
   performance.overBudgetFrames = performance.windowOverBudgetFrames;
   performance.sampleFrames = performance.windowFrames;
@@ -525,6 +508,20 @@ int localMinute() {
   return local.tm_hour * 60 + local.tm_min;
 }
 
+// Lamp patterns follow the Berlin clock, read every ten seconds once NTP has set it.
+void followLocalClock() {
+  static unsigned long readAtMs = 0;
+  const unsigned long nowMs = millis();
+  if (readAtMs && nowMs - readAtMs < 10000) return;
+  const time_t now = time(nullptr);
+  if (now < 1700000000) return;
+  readAtMs = nowMs;
+  struct tm local;
+  localtime_r(&now, &local);
+  const float day = (local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec) / 86400.0f;
+  patternflowPack.setLocalTime(day, (local.tm_yday + day) / 365.0f);
+}
+
 bool scheduleShouldBeOn() {
   if (!scheduleEnabled || scheduleStartMinutes == scheduleEndMinutes) return true;
   const int minute = localMinute();
@@ -537,9 +534,8 @@ bool scheduleShouldBeOn() {
 
 void advanceAutoCyclePattern() {
   flushConfig();
-  const int next=nextCycledIndex(galleryIndex(currentAnimation,pfcParams.variant));
-  if(next<CORE_PATTERN_COUNT)playPattern(CORE_PATTERN_IDS[next],0);
-  else playPattern(PATTERNFLOW_COLLECTION,COLLECTION_PATTERN_IDS[next-CORE_PATTERN_COUNT]);
+  const int next = GALLERY[nextCycledIndex(galleryIndex(currentPatternId()))];
+  playPattern(patternEngine(next), patternVariant(next));
 }
 
 void updatePlaybackFades() {
@@ -566,8 +562,9 @@ void updatePlaybackFades() {
 
   const bool cycleDue = autoCycleEnabled &&
     now - lastAnimationChangeTime >= autoCycleIntervalSecs * 1000UL;
-  if (!testChartShown && transitionPhase == 0 &&
-      (cycleDue || now - patternStartedMs >= PATTERN_RENEWAL_MS)) {
+  const bool renewalDue = now - patternStartedMs >= PATTERN_RENEWAL_MS &&
+    !(currentAnimation == PATTERNFLOW_COLLECTION && playsContinuously(pfcParams.variant));
+  if (!testChartShown && transitionPhase == 0 && (cycleDue || renewalDue)) {
     transitionPhase = 1;
     transitionStartedMs = now;
     transitionAdvances = cycleDue;
@@ -619,6 +616,7 @@ void loop() {
     stateRevision++;
   }
   updatePlaybackFades();
+  followLocalClock();
 
   const unsigned long currentTime = micros();
   if ((int32_t)(currentTime - nextFrameDueTime) < 0) return;
@@ -644,7 +642,7 @@ void loop() {
     const unsigned long showStartedAt = micros();
     showFrame();
     recordRenderedFrame(showStartedAt - renderStartedAt,
-                        micros() - showStartedAt, FRAME_DURATION_US);
+                        micros() - showStartedAt);
     return;
   }
 
@@ -663,7 +661,7 @@ void loop() {
   const unsigned long showStartedAt = micros();
   showFrame();
   recordRenderedFrame(showStartedAt - renderStartedAt,
-                      micros() - showStartedAt, FRAME_DURATION_US);
+                      micros() - showStartedAt);
 }
 
 // -----------------------------------------------------------------------------
@@ -672,14 +670,19 @@ void loop() {
 // Compiled defaults for one pattern: its controls and palette.
 void applyDefaults(int engine, int variant) {
   if (engine == PATTERNFLOW_COLLECTION) {
-    pfcParams = {uint8_t(variant), {0, 0, 0, 0}};
-    memcpy(pfcParams.control, PATTERNFLOW_METADATA[variant].defaults, 4);
+    pfcParams.variant = uint8_t(variant);
+    memcpy(pfcParams.control, PATTERNFLOW_METADATA[variant].defaults, sizeof(pfcParams.control));
   } else {
     void* controls;
     if (engineControls(engine, controls)) nativeDefaults(engine, controls);
   }
   colorParams[engine] = {100, Palettes::forPattern(engine, variant)};
   compileStops(paletteStops[engine], engine, variant, colorParams[engine].palette);
+}
+
+// The collection's variant and controls, the fifth only where the pattern names it.
+size_t collectionControlsSize() {
+  return sizeof(pfcParams) - (PATTERNFLOW_METADATA[pfcParams.variant].controlLabel[4] ? 0 : 1);
 }
 
 // An engine's live controls, as its stored record holds them.
@@ -695,7 +698,7 @@ size_t engineControls(int engine, void*& controls) {
     case SNAKE:                  controls = &snParams;  return sizeof(snParams);
     case SQUARES:                controls = &sqParams;  return sizeof(sqParams);
     case FLOW_SPHERE:            controls = &fsParams;  return sizeof(fsParams);
-    case PATTERNFLOW_COLLECTION: controls = &pfcParams; return sizeof(pfcParams);
+    case PATTERNFLOW_COLLECTION: controls = &pfcParams; return collectionControlsSize();
     default:                     controls = nullptr;    return 0;
   }
 }
@@ -738,7 +741,7 @@ bool readPatternRecord(int engine, int variant) {
   if (engine == PATTERNFLOW_COLLECTION) {
     pfcParams.variant = variant;
     // A control hidden after the record was saved returns to its default.
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < PATTERNFLOW_CONTROLS; i++)
       if (!PATTERNFLOW_METADATA[variant].controlLabel[i]) pfcParams.control[i] = PATTERNFLOW_METADATA[variant].defaults[i];
   }
   return true;
@@ -920,50 +923,52 @@ uint16_t makeColor(float hue, float saturation, float value, int brightness) {
 // -----------------------------------------------------------------------------
 // Wi-Fi storage and fallback access point
 // -----------------------------------------------------------------------------
-bool readWifiNetwork(uint8_t index, String& ssid, String& password) {
+// Each network keeps its slot for good, and a slot without a name is free.
+struct NetworkKey {
+  char text[8];
+  NetworkKey(const char* field, int slot) { snprintf(text, sizeof text, "%s_%d", field, slot); }
+  operator const char*() const { return text; }
+};
+
+bool readWifiNetwork(int slot, String& ssid, String& password) {
   preferences.begin("wifi-list", true);
-  const int count = preferences.getInt("count", 0);
-  if (index >= count) {
-    preferences.end();
-    return false;
-  }
-  ssid = preferences.getString(("ssid_" + String(index)).c_str(), "");
-  password = preferences.getString(("pass_" + String(index)).c_str(), "");
+  ssid = preferences.getString(NetworkKey("ssid", slot), "");
+  password = preferences.getString(NetworkKey("pass", slot), "");
   preferences.end();
   return ssid.length() > 0;
+}
+
+// The slot of a saved network, or -1.
+int savedNetworkSlot(const String& ssid) {
+  String saved, password;
+  for (int slot = 0; slot < MAX_WIFI_NETWORKS; slot++)
+    if (readWifiNetwork(slot, saved, password) && saved == ssid) return slot;
+  return -1;
 }
 
 // Saves a network, or a new password for a known one, and returns its slot or -1.
 int addOrUpdateNetwork(const String& ssid, const String& password) {
   if (ssid.length() == 0 || ssid.length() > 32 || password.length() > 64) return -1;
 
+  int slot = savedNetworkSlot(ssid);
+  const bool known = slot >= 0;
   if (!preferences.begin("wifi-list", false)) return -1;
-  int count = preferences.getInt("count", 0);
-  count = constrain(count, 0, (int)MAX_WIFI_NETWORKS);
-
-  for (int i = 0; i < count; i++) {
-    if (preferences.getString(("ssid_" + String(i)).c_str(), "") == ssid) {
-      preferences.putString(("pass_" + String(i)).c_str(), password);
-      const String key="pass_"+String(i);
-      bool ok=preferences.isKey(key.c_str())&&preferences.getString(key.c_str())==password;
-      preferences.end();
-      return ok ? i : -1;
-    }
+  for (int i = MAX_WIFI_NETWORKS - 1; i >= 0 && !known; i--)
+    if (!preferences.isKey(NetworkKey("ssid", i))) slot = i;
+  bool ok = slot >= 0;
+  if (ok) {
+    const NetworkKey key("pass", slot);
+    preferences.putString(key, password);
+    ok = preferences.isKey(key) && preferences.getString(key, "") == password;
   }
-
-  if (count >= MAX_WIFI_NETWORKS) {
-    preferences.end();
-    return -1;
+  // The name lands last, so a network is listed only with its own password.
+  if (ok && !known) {
+    const NetworkKey name("ssid", slot);
+    preferences.putString(name, ssid);
+    ok = preferences.getString(name, "") == ssid;
   }
-
-  preferences.putString(("ssid_" + String(count)).c_str(), ssid);
-  preferences.putString(("pass_" + String(count)).c_str(), password);
-  bool ok=preferences.isKey(("ssid_"+String(count)).c_str())&&preferences.getString(("ssid_"+String(count)).c_str())==ssid&&
-    preferences.isKey(("pass_"+String(count)).c_str())&&preferences.getString(("pass_"+String(count)).c_str())==password;
-  if(ok)preferences.putInt("count", count + 1);
-  ok=ok&&preferences.getInt("count",0)==count+1;
   preferences.end();
-  return ok ? count : -1;
+  return ok ? slot : -1;
 }
 
 // The saved network the next boot tries first.
@@ -973,6 +978,31 @@ bool preferNetwork(int index) {
   store.putInt("preferred", index);
   const bool ok = store.getInt("preferred", -1) == index;
   store.end();
+  return ok;
+}
+
+// Forgets one saved network. Erasing its name is the one write that decides it.
+bool forgetNetwork(int slot) {
+  if (!preferences.begin("wifi-list", false)) return false;
+  const NetworkKey name("ssid", slot);
+  preferences.remove(name);
+  const bool ok = !preferences.isKey(name);
+  if (ok) {
+    preferences.remove(NetworkKey("pass", slot));
+    if (preferences.getInt("preferred", -1) == slot) preferences.remove("preferred");
+  }
+  preferences.end();
+  // The radio may be joining this network or returning to it by itself; the
+  // round goes on with the next one.
+  if (ok && slot == wifiRetrySlot) {
+    wifiRetrySlot = -1;
+    if (!isAPMode || wifiRetryPosition) {
+      WiFi.disconnect(false, false);
+      for (int wait = 0; wait < 50 && WiFi.status() == WL_CONNECTED; wait++) delay(10);
+      wifiJoining = !isAPMode;
+      wifiRetryAt = millis() - WIFI_CONNECT_TIMEOUT_MS;
+    }
+  }
   return ok;
 }
 
@@ -994,32 +1024,35 @@ void startNetworkServices() {
   setupOta();
 }
 
-// The saved slot tried at a position in a round: the network joined last
-// first, then the others in order, or -1 once the round is over.
-int savedNetworkAt(int position, int preferred, int count) {
-  if (preferred < 0 || preferred >= count) return position < count ? position : -1;
-  if (position == 0) return preferred;
-  const int slot = position - (position <= preferred);
-  return slot < count ? slot : -1;
+// The slot tried at a position in a round: the network joined last first, then
+// the others in order, or -1 once the round is over.
+int savedNetworkAt(int position, int preferred) {
+  if (preferred >= 0 && preferred < MAX_WIFI_NETWORKS) {
+    if (position == 0) return preferred;
+    position -= position <= preferred;
+  }
+  return position < MAX_WIFI_NETWORKS ? position : -1;
 }
 
 // Starts the next saved network of this round, or ends the round and returns false.
 bool joinNextSavedNetwork() {
-  preferences.begin("wifi-list", true);
-  const int count = constrain(preferences.getInt("count", 0), 0, (int)MAX_WIFI_NETWORKS);
-  const int preferred = preferences.getInt("preferred", -1);
-  preferences.end();
-  const int slot = savedNetworkAt(wifiRetryPosition, preferred, count);
-  String ssid;
-  String password;
-  if (slot >= 0 && readWifiNetwork(slot, ssid, password)) {
+  static int preferred = -1;  // Read once a round, so forgetting a network never reorders it midway.
+  const bool joining = wifiRetryPosition > 0;
+  if (!joining) {
+    preferences.begin("wifi-list", true);
+    preferred = preferences.getInt("preferred", -1);
+    preferences.end();
+  }
+  String ssid, password;
+  for (int slot; (slot = savedNetworkAt(wifiRetryPosition, preferred)) >= 0;) {
+    wifiRetryPosition++;
+    if (!readWifiNetwork(slot, ssid, password)) continue;
     Serial.printf("Trying Wi-Fi: %s\n", ssid.c_str());
     wifiRetrySlot = slot;
-    wifiRetryPosition++;
     WiFi.begin(ssid.c_str(), password.c_str());
     return true;
   }
-  if (wifiRetryPosition) WiFi.disconnect(false, false);
+  if (joining) WiFi.disconnect(false, false);
   wifiRetryPosition = 0;
   return false;
 }
@@ -1062,9 +1095,8 @@ void startAccessPoint() {
     mdnsStarted = false;
   }
 
-  // Initialise the radio as a station first. This is the same path used by a
-  // successful scan and avoids the ESP32-S3 AP transition failure observed
-  // after a station connection times out. softAP() then adds the AP interface.
+  // An ESP32-S3 can refuse to open the access point right after a station attempt
+  // timed out, so the radio settles as a station first and softAP() adds to it.
   WiFi.setAutoReconnect(false);
   WiFi.disconnect(false, false);
   const bool stationModeStarted = WiFi.mode(WIFI_STA);
@@ -1221,7 +1253,8 @@ void addCurrentParamsToJson(JsonObject obj) {
     case PATTERNFLOW_COLLECTION:
       obj["variant"] = pfcParams.variant;
       obj["c0"] = pfcParams.control[0]; obj["c1"] = pfcParams.control[1];
-      obj["c2"] = pfcParams.control[2]; obj["c3"] = pfcParams.control[3]; break;
+      obj["c2"] = pfcParams.control[2]; obj["c3"] = pfcParams.control[3];
+      obj["c4"] = pfcParams.control[4]; break;
   }
   const ColorParams& color = colorParams[(int)currentAnimation];
   obj["saturation"] = color.saturation;
@@ -1291,7 +1324,7 @@ bool setPatternParam(const char* name, JsonVariantConst value) {
       if(!strcmp(name,"speed")) fsParams.speed=clampFloat(f,.05f,6); else if(!strcmp(name,"scale")) fsParams.scale=clampFloat(f,.5f,4); else if(!strcmp(name,"density")) fsParams.density=clampFloat(f,.1f,1); else if(!strcmp(name,"radius")) fsParams.radius=clampFloat(f,14,31); else changed=false; break;
     case PATTERNFLOW_COLLECTION:
       // A control without a label is fixed at its default.
-      if(name[0]=='c' && name[1]>='0' && name[1]<='3' && name[2]=='\0' &&
+      if(name[0]=='c' && name[1]>='0' && name[1]<'0'+PATTERNFLOW_CONTROLS && name[2]=='\0' &&
          PATTERNFLOW_METADATA[pfcParams.variant].controlLabel[name[1]-'0'])
         pfcParams.control[name[1]-'0']=constrain(i,0,100);
       else changed=false;
@@ -1327,8 +1360,6 @@ void sendCompressedPage(const uint8_t* page, size_t size, const char* etag) {
 }
 
 void handleRoot() {
-  // The app also holds the Wi-Fi controls, so it serves station,
-  // setup-network and USB-recovery workflows alike.
   sendCompressedPage(APP_HTML_GZ, APP_HTML_GZ_SIZE, APP_ETAG);
 }
 
@@ -1337,6 +1368,11 @@ void handlePreviewAtlas() {
   server.send_P(200, "image/png",
                 reinterpret_cast<const char*>(PATTERN_PREVIEW_ATLAS),
                 PATTERN_PREVIEW_ATLAS_SIZE);
+}
+
+void handleTouchIcon() {
+  server.sendHeader("Cache-Control", "public, max-age=86400");
+  server.send_P(200, "image/png", reinterpret_cast<const char*>(TOUCH_ICON_PNG), TOUCH_ICON_PNG_SIZE);
 }
 
 void handleSetupPage() {
@@ -1380,12 +1416,11 @@ String buildControlJson() {
   JsonArray savedWifi=doc.createNestedArray("savedNetworks");
   Preferences wifiPrefs;
   if(wifiPrefs.begin("wifi-list",true)){
-    int count=constrain(wifiPrefs.getInt("count",0),0,int(MAX_WIFI_NETWORKS));
     int preferred=wifiPrefs.getInt("preferred",-1);
-    for(int i=0;i<count;i++){
-      String ssid=wifiPrefs.getString(("ssid_"+String(i)).c_str());
+    for(int i=0;i<MAX_WIFI_NETWORKS;i++){
+      String ssid=wifiPrefs.getString(NetworkKey("ssid",i),"");
       if(!ssid.length())continue;
-      JsonObject network=savedWifi.createNestedObject();network["index"]=i;network["ssid"]=ssid;
+      JsonObject network=savedWifi.createNestedObject();network["ssid"]=ssid;
       network["preferred"]=i==preferred;
       network["connected"]=!isAPMode&&WiFi.status()==WL_CONNECTED&&WiFi.SSID()==ssid;
     }
@@ -1427,8 +1462,6 @@ String buildDiagnosticsJson() {
   doc["pattern"] = playingName();
   doc["actualFPS"] = performance.actualFPS;
   doc["panelRefreshHz"] = performance.panelRefreshHz;
-  doc["deviceProfile"] = DEVICE_PROFILE_ID;
-  doc["backend"] = DISPLAY_BACKEND_NAME;
   doc["stateRevision"] = stateRevision;
   doc["averageRenderUs"] = performance.averageRenderUs;
   doc["averageDrawUs"] = performance.averageDrawUs;
@@ -1436,20 +1469,10 @@ String buildDiagnosticsJson() {
   doc["worstRenderUs"] = performance.worstRenderUs;
   doc["overBudgetFrames"] = performance.overBudgetFrames;
   doc["sampleFrames"] = performance.sampleFrames;
-
-  doc["renderBudgetPercent"] = performance.averageRenderUs * 100.0f / FRAME_DURATION_US;
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["minimumFreeHeap"] = ESP.getMinFreeHeap();
   doc["largestFreeBlock"] = ESP.getMaxAllocHeap();
-  doc["cpuMHz"] = ESP.getCpuFreqMHz();
-#if !defined(MATRIX_PROFILE_WS2812)
-  doc["displayClockMHz"] = matrix.clockMHz();
-  doc["refreshMeasured"] = matrix.counterReady();
-#endif
-  doc["scheduleOpacity"] = scheduleOpacity;
-  doc["transitionOpacity"] = transitionOpacity;
   doc["uptimeMs"] = millis();
-
   doc["otaReady"] = otaStarted;
 
   String response;
@@ -1547,19 +1570,14 @@ bool rememberManualSelection(int engine, int variant) {
 // Boot resumes the last pattern picked by hand unless it flashes, and starts
 // the gallery otherwise.
 void resumeLastPattern() {
-  int id = CORE_PATTERN_IDS[0];
+  int id = GALLERY[0];
   Preferences store;
   if (store.begin("matrix-cfg", true)) {
     id = store.getUChar("last_pat", id);
     store.end();
   }
-  const bool collection = id >= PATTERNFLOW_COLLECTION;
-  const int engine = collection ? PATTERNFLOW_COLLECTION : id;
-  const int variant = collection ? id - PATTERNFLOW_COLLECTION : 0;
-  if (collection ? isAvailableVariant(variant) && !isFlashingVariant(variant) : isAvailableEngine(engine))
-    startPattern(engine, variant);
-  else
-    startPattern(CORE_PATTERN_IDS[0], 0);
+  if (galleryIndex(id) < 0 || isFlashingVariant(patternVariant(id))) id = GALLERY[0];
+  startPattern(patternEngine(id), patternVariant(id));
 }
 
 // Saves {"ssid":…,"password":…} as given and returns its slot or -1.
@@ -1595,6 +1613,7 @@ String processControlCommandJson(const String& body, int& status) {
   const bool incomplete =
     (!strcmp(commandName, "setAutoCycle") && !value.is<bool>()) ||
     (!strcmp(commandName, "setCycleInterval") && !value.is<long>()) ||
+    ((!strcmp(commandName, "connectWifi") || !strcmp(commandName, "forgetWifi")) && !value.is<const char*>()) ||
     (!strcmp(commandName, "setSchedule") &&
      !(doc["enabled"].is<bool>() && doc["startMinutes"].is<int>() && doc["endMinutes"].is<int>() &&
        doc["fadeInSeconds"].is<int>() && doc["fadeOutSeconds"].is<int>()));
@@ -1610,11 +1629,15 @@ String processControlCommandJson(const String& body, int& status) {
     success=!wifiRestartAt&&saveNetworkJson(value)>=0;
     message=success?"Network saved.":"Could not save the network. Check its name; the matrix keeps up to eight.";
   } else if (!strcmp(commandName,"connectWifi")) {
-    int index=value.as<int>();String ssid,password;
-    success=value.is<int>()&&index>=0&&index<MAX_WIFI_NETWORKS&&!wifiRestartAt&&readWifiNetwork(index,ssid,password);
-    success=success&&preferNetwork(index);
+    const int slot=savedNetworkSlot(value.as<String>());
+    success=slot>=0&&!wifiRestartAt&&preferNetwork(slot);
     if(success)wifiRestartAt=millis()+1500;
     message=success?"Restarting on the selected network.":"Could not select that network.";
+  } else if (!strcmp(commandName,"forgetWifi")) {
+    const String ssid=value.as<String>();const int slot=savedNetworkSlot(ssid);
+    const bool joined=!isAPMode&&WiFi.status()==WL_CONNECTED&&WiFi.SSID()==ssid;
+    success=slot>=0&&!joined&&!wifiRestartAt&&forgetNetwork(slot);
+    message=success?"Network forgotten.":joined?"Connect to another network before forgetting this one.":"Could not forget that network.";
   } else if (!strcmp(commandName, "setColorCalibration")) {
     const int r=value["r"]|-1,g=value["g"]|-1,b=value["b"]|-1;
     success=r>=0&&r<=100&&g>=0&&g<=100&&b>=0&&b<=100&&applyColorCalibration(r,g,b);
@@ -1716,7 +1739,6 @@ String wifiScanJson(int found) {
     if (duplicate || ssid.length() == 0) continue;
     JsonObject n = networks.createNestedObject();
     n["ssid"] = ssid;
-    n["rssi"] = WiFi.RSSI(i);
     n["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
   }
   WiFi.scanDelete();
@@ -1768,7 +1790,7 @@ void handleWifiAdd() {
     sendJson(false, "Invalid JSON", 400);
     return;
   }
-  const bool restartAfterSave = doc["restart"] | isAPMode;
+  const bool restartAfterSave = doc["restart"].as<bool>();
   // Joining from the setup page makes the new network the one the restart tries first.
   const int slot = saveNetworkJson(doc.as<JsonVariantConst>());
   const bool saved = slot >= 0 && (!restartAfterSave || preferNetwork(slot));
@@ -1799,7 +1821,7 @@ void handleWifiReset() {
 
 void handleNotFound() {
   if (isAPMode) {
-    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/setup", true);
     server.send(302, "text/plain", "Redirecting to Wi-Fi setup");
   } else {
     server.send(404, "text/plain", "Not found");
@@ -1811,6 +1833,7 @@ void setupWebServer() {
   server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, handleRoot);
   server.on("/preview-atlas.png", HTTP_GET, handlePreviewAtlas);
+  server.on("/apple-touch-icon.png", HTTP_GET, handleTouchIcon);
   server.on("/setup", HTTP_GET, handleSetupPage);
   server.on("/control", HTTP_GET, handleControlGet);
   server.on("/control", HTTP_POST, handleControlPost);

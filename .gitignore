@@ -3,27 +3,18 @@
 .venv/
 .local/
 .playwright-cli/
+__pycache__/
 LOCAL.md
 
 # Local editor and operating-system files
 .DS_Store
 .vscode/
 .idea/
-*.swo
-*.swp
-*.tmp
 
-# Local credentials and signing material
-secrets.h
-*.pem
-*.key
+# Credentials and signing material
 .env
 .env.*
+*.key
 *.p12
+*.pem
 *.pfx
-
-# Private/local development state
-__pycache__/
-*.pyc
-*.HEIC
-*.heic
